@@ -18,7 +18,7 @@ tools:
   # The shell every guidance check, and AppTown's cache sweep, runs in.
   # renovate: datasource=docker depName=alpine/git versioning=docker
   apptown-sh:
-    "1": {version: v2.54.0, images: {run: "alpine/git:v2.54.0@sha256:6a1fdb962814ca11508ca8d1bab94375b5b7ac4e4a9a40981c29fc32c02f095d"}}
+    "1": {version: v2.54.1, images: {run: "alpine/git:v2.54.1@sha256:29cff25811f790b9f72fc266bf8009a5a911714c0e03c31c47339c50909d9aef"}}
   # The df behind disk-space reads through Docker.
   apptown-df:
     "1": {version: 1.38.0, images: {run: "busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"}}
