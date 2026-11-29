@@ -5,7 +5,7 @@
 # library only), so the build needs go.mod and those three packages, nothing
 # else; Dockerfile.dockerignore keeps the rest of the repository out of the
 # build context. A new import of the module's own packages goes in both.
-FROM golang:1.27.4-trixie@sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9 AS build
+FROM golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS build
 WORKDIR /src
 COPY go.mod ./
 COPY internal/clock/clock.go internal/clock/
