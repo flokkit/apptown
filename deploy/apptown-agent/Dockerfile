@@ -150,7 +150,7 @@ LABEL apptown.compose.version=${COMPOSE_VERSION}
 # (Python lint/fix), gopls (Go, built in the stage above). Rust/Java servers
 # can be added later. The npm and uv download caches are not used at run time.
 # renovate: datasource=npm depName=@biomejs/biome versioning=semver
-ARG BIOME_VERSION=2.6.8
+ARG BIOME_VERSION=2.6.9
 # renovate: datasource=pypi depName=ruff versioning=pep440
 ARG RUFF_VERSION=0.17.6
 COPY --from=gopls /out/gopls /usr/local/bin/gopls

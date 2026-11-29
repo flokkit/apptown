@@ -43,7 +43,7 @@ docker-dind     27.5.1        image docker
 # renovate: datasource=pypi depName=ruff versioning=pep440
 ruff            0.17.6        arg RUFF_VERSION
 # renovate: datasource=npm depName=@biomejs/biome versioning=semver
-biome           2.6.8        arg BIOME_VERSION
+biome           2.6.9        arg BIOME_VERSION
 # renovate: datasource=go depName=golang.org/x/tools/gopls versioning=semver
 gopls           v0.24.0       arg GOPLS_VERSION
 # renovate: datasource=npm depName=@earendil-works/pi-coding-agent versioning=semver
