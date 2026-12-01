@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/acm"
 	acmtypes "github.com/aws/aws-sdk-go-v2/service/acm/types"
@@ -362,6 +364,73 @@ func TestAWSFirstReleaseOfANewDeploymentRendersForTheAdmittedGeneration(t *testi
 		running := fmt.Sprint(dep.Handle["definition"])
 		if got := estate.tagsOf(running)["apptown:generation"]; got != fmt.Sprint(generation) {
 			t.Fatalf("release %d runs %s, registered for generation %q", generation, running, got)
+		}
+	}
+}
+
+// The background probe and inventory run every few minutes. They must not
+// repeat the attach-time account check: its IAM policy simulations ran about
+// 176 times an hour against an idle target (Dec 2026).
+func TestAWSBackgroundChecksDoNotRepeatTheAccountCheck(t *testing.T) {
+	p := newPromotionTargetsWith(t, false, "app:\n  web:\n    public: true\n    build: worker\n    ports: ['8080']\n")
+	estate, account := newAWSEstate()
+	p.s.providers.aws = awsecs.Options{API: func(awsecs.Config, string, string) (*awsecs.API, error) { return account.API(), nil }}
+	c := estate.cfg
+	if _, err := p.s.attachAWS(t.Context(), TargetAttachment{Kind: KindAWSECS, Name: "aws", KeyIDFrom: "AWS_ACCESS_KEY_ID", SecretKeyFrom: "AWS_SECRET_ACCESS_KEY", Region: c.Region, Account: c.Account, Cluster: c.Cluster, Listener: c.Listener, ExecutionRole: c.ExecutionRole, TaskSubnets: c.TaskSubnets, Domain: c.Domain}, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	target := p.target(t, "aws")
+	account.GetResourcesFunc = func(context.Context, *resourcegroupstaggingapi.GetResourcesInput) (*resourcegroupstaggingapi.GetResourcesOutput, error) {
+		return &resourcegroupstaggingapi.GetResourcesOutput{}, nil
+	}
+	account.Calls = nil
+	reading, err := p.s.providers.ObserveTarget(t.Context(), target, "background check")
+	if err != nil || !reading.OK {
+		t.Fatalf("probe: %v %+v", err, reading)
+	}
+	inv, err := p.s.providers.TargetInventory(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inv.Inventory(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range account.Calls {
+		if call != "GetCallerIdentity" && call != "GetResources" {
+			t.Fatalf("background checks called %s; calls %v", call, account.Calls)
+		}
+	}
+}
+
+// A secret rotation must not turn a different account's empty inventory into
+// evidence that this target's recorded resources disappeared.
+func TestAWSInventoryRejectsRotatedCredentialsFromAnotherAccount(t *testing.T) {
+	p := newPromotionTargetsWith(t, false, "app:\n  web:\n    public: true\n    build: worker\n    ports: ['8080']\n")
+	estate, account := newAWSEstate()
+	p.s.providers.aws = awsecs.Options{API: func(awsecs.Config, string, string) (*awsecs.API, error) { return account.API(), nil }}
+	c := estate.cfg
+	if _, err := p.s.attachAWS(t.Context(), TargetAttachment{Kind: KindAWSECS, Name: "aws", KeyIDFrom: "AWS_ACCESS_KEY_ID", SecretKeyFrom: "AWS_SECRET_ACCESS_KEY", Region: c.Region, Account: c.Account, Cluster: c.Cluster, Listener: c.Listener, ExecutionRole: c.ExecutionRole, TaskSubnets: c.TaskSubnets, Domain: c.Domain}, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	target := p.target(t, "aws")
+	account.GetCallerIdentityFunc = func(context.Context, *sts.GetCallerIdentityInput) (*sts.GetCallerIdentityOutput, error) {
+		return &sts.GetCallerIdentityOutput{Account: aws.String("111111111111")}, nil
+	}
+	account.GetResourcesFunc = func(context.Context, *resourcegroupstaggingapi.GetResourcesInput) (*resourcegroupstaggingapi.GetResourcesOutput, error) {
+		return &resourcegroupstaggingapi.GetResourcesOutput{}, nil
+	}
+	account.Calls = nil
+	inv, err := p.s.providers.TargetInventory(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := inv.Inventory(t.Context())
+	if err == nil {
+		t.Fatalf("wrong account accepted as complete inventory: items=%v calls=%v", items, account.Calls)
+	}
+	for _, call := range account.Calls {
+		if call != "GetCallerIdentity" {
+			t.Fatalf("read wrong account: %v", account.Calls)
 		}
 	}
 }

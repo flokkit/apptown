@@ -123,8 +123,10 @@ func TestRDSRecordsIdentityBeforeAdminJobAndCleansFailedJobCredentials(t *testin
 			}
 			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Needs: n, PostgresSetup: "test postgres setup", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Credentials: func(context.Context) (map[string]string, error) {
 				return map[string]string{"password": "app-password", "adminPassword": "admin-password"}, nil
-			}, Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), awsecs.Config{Cluster: "existing", TaskSubnets: []string{"a", "b"}}, awsecs.Estate{VPC: "vpc"}, nil
+			}, Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), awsecs.Config{Cluster: "existing", TaskSubnets: []string{"a", "b"}}, nil
+			}, Estate: func(context.Context, *awsecs.API, awsecs.Config) (awsecs.Estate, error) {
+				return awsecs.Estate{VPC: "vpc"}, nil
 			}, CopyImage: func(context.Context, deploy.Placement, string) (string, error) { return "ecr@sha256:abc", nil }})
 			binding, handle, err := d.FulfilNeed(t.Context(), p, "postgres", map[string]string{}, func(string, ...any) {})
 			if failed {

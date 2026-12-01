@@ -29,19 +29,28 @@ type Estate struct {
 	LoadBalancerGroups   []string
 }
 
+// CheckIdentity is the periodic "does AWS answer" probe: one STS call that
+// confirms the key still acts in the account the target names.
+func CheckIdentity(ctx context.Context, a *API, c Config) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	who, err := a.STS.GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
+	if err != nil {
+		return err
+	}
+	if aws.ToString(who.Account) != c.Account {
+		return fmt.Errorf("this key belongs to account %s, not %s, which this target names", aws.ToString(who.Account), c.Account)
+	}
+	return nil
+}
+
 // CheckAccount refuses an unsuitable estate without making a resource. Account
 // identity is checked before any other AWS call, including on a dry run.
 func CheckAccount(ctx context.Context, a *API, c Config, installation string) (Estate, error) {
 	var out Estate
-	if err := c.Validate(); err != nil {
+	if err := CheckIdentity(ctx, a, c); err != nil {
 		return out, err
-	}
-	who, err := a.STS.GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
-	if err != nil {
-		return out, err
-	}
-	if aws.ToString(who.Account) != c.Account {
-		return out, fmt.Errorf("this key belongs to account %s, not %s, which this target names", aws.ToString(who.Account), c.Account)
 	}
 	regions, err := a.EC2.DescribeRegions(ctx, &ec2.DescribeRegionsInput{RegionNames: []string{c.Region}, AllRegions: aws.Bool(true)})
 	if err != nil {

@@ -17,7 +17,7 @@ var _ deploy.ImageStore = (*Driver)(nil)
 var _ deploy.ImagePresence = (*Driver)(nil)
 
 func (d *Driver) ImageStore(ctx context.Context, p deploy.Placement) (string, error) {
-	_, c, _, err := d.Client(ctx)
+	_, c, err := d.Client(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -74,7 +74,7 @@ func heldImage(ctx context.Context, a *API, repo, digest string) (bool, error) {
 }
 
 func (d *Driver) HasImages(ctx context.Context, p deploy.Placement, refs []string) (bool, error) {
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -96,7 +96,7 @@ func (d *Driver) HasImages(ctx context.Context, p deploy.Placement, refs []strin
 }
 
 func (d *Driver) TrimImages(ctx context.Context, p deploy.Placement, expired, keep []string) ([]string, []deploy.Left, error) {
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

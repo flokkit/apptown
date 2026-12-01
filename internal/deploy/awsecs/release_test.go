@@ -102,8 +102,8 @@ func TestReleaseWaitsForInitAndRunningRevisionAndResumesLostAnswer(t *testing.T)
 				}
 				return &ecs.CreateServiceOutput{Service: s}, e
 			}
-			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), awsecs.Config{Cluster: "cluster"}, awsecs.Estate{}, nil
+			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), awsecs.Config{Cluster: "cluster"}, nil
 			}})
 			d.PollInterval = time.Millisecond
 			d.JobTimeout = 15 * time.Millisecond
@@ -176,8 +176,8 @@ func TestPruneFailureDoesNotFailAServingRelease(t *testing.T) {
 		return nil, errors.New("throttled")
 	}
 	owner := &jobOwner{}
-	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-		return a.API(), awsecs.Config{Cluster: "cluster"}, awsecs.Estate{}, nil
+	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+		return a.API(), awsecs.Config{Cluster: "cluster"}, nil
 	}})
 	d.PollInterval, d.JobTimeout = time.Millisecond, 50*time.Millisecond
 	old := awsecs.ParameterPath(d, p) + "/g1/app/API_KEY"

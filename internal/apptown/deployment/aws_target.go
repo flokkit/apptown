@@ -62,33 +62,39 @@ func (p *Providers) awsClient(ctx context.Context, c awsecs.Config) (*awsecs.API
 	}
 	return awsecs.NewAPI(c.Region, key, secret)
 }
-func (p *Providers) awsClientFor(t *Target) func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-	return func(ctx context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
+
+// awsClientFor opens the target's account and confirms the key acts in it.
+// awsEstate is the full account check, run only by the operations that use its answer.
+func (p *Providers) awsClientFor(t *Target) func(context.Context) (*awsecs.API, awsecs.Config, error) {
+	return func(ctx context.Context) (*awsecs.API, awsecs.Config, error) {
 		binding, err := p.integrations.Bindings.ByName(ctx, t.Provider)
 		if err != nil {
-			return nil, awsecs.Config{}, awsecs.Estate{}, err
+			return nil, awsecs.Config{}, err
 		}
 		if !t.ConnectionID.IsZero() && t.ConnectionID != binding.ID {
-			return nil, awsecs.Config{}, awsecs.Estate{}, errors.New("AWS account connection identity changed")
+			return nil, awsecs.Config{}, errors.New("AWS account connection identity changed")
 		}
 		cfg, err := p.integrations.ConnectorConfigByID(ctx, binding.ID, digitalocean.CapCloudAccount)
 		if err != nil {
-			return nil, awsecs.Config{}, awsecs.Estate{}, err
+			return nil, awsecs.Config{}, err
 		}
 		c := awsConfiguration(cfg)
 		c.Domain, _ = t.Ingress["domain"].(string)
 		a, err := p.awsClient(ctx, c)
 		if err != nil {
-			return nil, c, awsecs.Estate{}, err
+			return nil, c, err
 		}
-		e, err := awsecs.CheckAccount(ctx, a, c, p.installation)
-		return a, c, e, err
+		// One STS call: no effect lands in an account the target does not name.
+		return a, c, awsecs.CheckIdentity(ctx, a, c)
 	}
+}
+func (p *Providers) awsEstate(ctx context.Context, a *awsecs.API, c awsecs.Config) (awsecs.Estate, error) {
+	return awsecs.CheckAccount(ctx, a, c, p.installation)
 }
 func (p *Providers) newAWSDriver(ctx context.Context, t *Target, dep *Deployment) (*awsecs.Driver, error) {
 
 	h := holdings{deployments: p.deployments, dep: dep}
-	d := awsecs.NewDriver(awsecs.Dependencies{Client: p.awsClientFor(t), Installation: p.installation, Owner: h, Owned: h.Owned, Needs: p.needs, Now: p.clock})
+	d := awsecs.NewDriver(awsecs.Dependencies{Client: p.awsClientFor(t), Estate: p.awsEstate, Installation: p.installation, Owner: h, Owned: h.Owned, Needs: p.needs, Now: p.clock})
 	if p.env.needs != nil {
 		kind, err := p.env.needs.ByCapability(ctx, "postgres")
 		if err != nil {
@@ -123,7 +129,7 @@ func (p *Providers) newAWSDriver(ctx context.Context, t *Target, dep *Deployment
 		return out, nil
 	}
 	d.CopyImage = func(ctx context.Context, placement deploy.Placement, ref string) (string, error) {
-		a, c, _, err := d.Client(ctx)
+		a, c, err := d.Client(ctx)
 		if err != nil {
 			return "", err
 		}

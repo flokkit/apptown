@@ -26,8 +26,8 @@ func imageFixture(t *testing.T) (*awsecs.Driver, *awsfake.Account, deploy.Placem
 		}
 		return &ecr.ListTagsForResourceOutput{Tags: []ecrtypes.Tag{{Key: aws.String("apptown:instance"), Value: aws.String("installation")}, {Key: aws.String("apptown:deployment"), Value: aws.String(p.ID.String())}}}, nil
 	}
-	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-		return a.API(), awsecs.Config{Account: "123456789012", Region: "ap-southeast-2"}, awsecs.Estate{}, nil
+	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+		return a.API(), awsecs.Config{Account: "123456789012", Region: "ap-southeast-2"}, nil
 	}, Owned: func(context.Context) ([]deploy.Owned, error) {
 		return []deploy.Owned{{Kind: "ecr-repository", ID: "arn:repository", Name: "apptown/instance/deployment"}}, nil
 	}})
@@ -191,8 +191,8 @@ func TestECRStoreIdentitySeparatesAccountsAndRegions(t *testing.T) {
 	var stores []string
 	for _, c := range []awsecs.Config{{Account: "123456789012", Region: "ap-southeast-2"}, {Account: "999999999999", Region: "ap-southeast-2"}, {Account: "123456789012", Region: "us-east-1"}} {
 		d, a, p := imageFixture(t)
-		d.Client = func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-			return a.API(), c, awsecs.Estate{}, nil
+		d.Client = func(context.Context) (*awsecs.API, awsecs.Config, error) {
+			return a.API(), c, nil
 		}
 		store, ok := any(d).(deploy.ImageStore)
 		if !ok {

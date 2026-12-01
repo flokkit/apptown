@@ -47,9 +47,9 @@ func TestStageOneRefusesUnsupportedShapesBeforeEffects(t *testing.T) {
 			p := deploy.Placement{}
 			src := deploy.Source{Contract: &appcontract.Contract{Parts: []appcontract.Part{{Name: "web", Public: true, Port: 8080}}}, Images: map[string]string{"web": "registry/app@sha256:abc"}}
 			tt.change(&p, &src)
-			d := NewDriver(Dependencies{Client: func(context.Context) (*API, Config, Estate, error) {
+			d := NewDriver(Dependencies{Client: func(context.Context) (*API, Config, error) {
 				t.Fatal("preflight called AWS")
-				return nil, Config{}, Estate{}, nil
+				return nil, Config{}, nil
 			}})
 			err := d.Preflight(t.Context(), p, src, nil, func(string, ...any) {})
 			if tt.want == "" {

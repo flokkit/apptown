@@ -51,8 +51,8 @@ func TestKeepDataTakeDownValidatesWholeListAndRetainsDatabaseNetwork(t *testing.
 				deleted = true
 				return &ec2.DeleteSecurityGroupOutput{}, nil
 			}
-			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), awsecs.Config{}, awsecs.Estate{}, nil
+			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), awsecs.Config{}, nil
 			}})
 			out, err := d.Teardown(t.Context(), p, 1, deploy.TakeDown{Owned: owned})
 			if foreign {
@@ -80,8 +80,8 @@ func TestWritersOfANeverMadeServiceAreAlreadyStopped(t *testing.T) {
 			a.DescribeServicesFunc = func(context.Context, *ecs.DescribeServicesInput) (*ecs.DescribeServicesOutput, error) {
 				return &ecs.DescribeServicesOutput{Failures: []ecstypes.Failure{{Reason: aws.String("MISSING")}}}, nil
 			}
-			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), awsecs.Config{Cluster: "cluster"}, awsecs.Estate{}, nil
+			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), awsecs.Config{Cluster: "cluster"}, nil
 			}})
 			d.PollInterval, d.JobTimeout = time.Millisecond, 20*time.Millisecond
 			resume, stopped, err := d.StopWriters(t.Context(), p, nil, nil)
@@ -118,8 +118,8 @@ func TestTakeDownPassesOverDeletedJobDefinitions(t *testing.T) {
 			a.DeleteSecurityGroupFunc = func(context.Context, *ec2.DeleteSecurityGroupInput) (*ec2.DeleteSecurityGroupOutput, error) {
 				return &ec2.DeleteSecurityGroupOutput{}, nil
 			}
-			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), awsecs.Config{Cluster: "cluster"}, awsecs.Estate{}, nil
+			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), awsecs.Config{Cluster: "cluster"}, nil
 			}})
 			out, err := d.Teardown(t.Context(), p, 1, deploy.TakeDown{Owned: owned, BackedUp: true})
 			if err != nil || len(out.Deleted) != 1 || slices.Contains(a.Calls, "DeregisterTaskDefinition") {
@@ -146,8 +146,8 @@ func TestFinalTakeDownDeletesTheDatabaseGroupBeforeTheAppGroup(t *testing.T) {
 		dbGone = dbGone || aws.ToString(in.GroupId) == "db"
 		return &ec2.DeleteSecurityGroupOutput{}, nil
 	}
-	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-		return a.API(), awsecs.Config{}, awsecs.Estate{}, nil
+	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+		return a.API(), awsecs.Config{}, nil
 	}})
 	d.PollInterval = time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
@@ -183,8 +183,8 @@ func TestTakeDownResumesADrainingService(t *testing.T) {
 				deletes++
 				return &ecs.DeleteServiceOutput{}, nil
 			}
-			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), awsecs.Config{Cluster: "cluster"}, awsecs.Estate{}, nil
+			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), awsecs.Config{Cluster: "cluster"}, nil
 			}})
 			d.PollInterval = time.Millisecond
 			out, err := d.Teardown(t.Context(), p, 1, deploy.TakeDown{Owned: []deploy.Owned{{Kind: "ecs-service", ID: "service"}}})
@@ -220,8 +220,8 @@ func TestSyntheticTakeDownDeletesAndWaitsForRDS(t *testing.T) {
 		waited = true
 		return nil, &smithy.GenericAPIError{Code: "DBInstanceNotFound"}
 	}
-	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-		return a.API(), awsecs.Config{}, awsecs.Estate{}, nil
+	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+		return a.API(), awsecs.Config{}, nil
 	}})
 	out, err := d.Teardown(t.Context(), p, 1, deploy.TakeDown{Synthetic: true, Owned: []deploy.Owned{{Kind: "rds-instance", ID: "arn:database", Name: "database", Data: true}}})
 	if err != nil || !deleted || !waited || len(out.Deleted) != 1 || len(out.Left) != 0 {

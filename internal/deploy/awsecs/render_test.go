@@ -85,9 +85,9 @@ func TestSecretsAreImmutablePerGenerationAndConsumerAndPrunedOnlyAfterConvergenc
 		}
 		return &ssm.DeleteParametersOutput{DeletedParameters: in.Names}, nil
 	}
-	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-		return a.API(), awsecs.Config{Cluster: "cluster"}, awsecs.Estate{}, nil
-	}, CopyImage: func(_ context.Context, _ deploy.Placement, image string) (string, error) { return image, nil }})
+	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+		return a.API(), awsecs.Config{Cluster: "cluster"}, nil
+	}, Estate: noEstate, CopyImage: func(_ context.Context, _ deploy.Placement, image string) (string, error) { return image, nil }})
 	contract, err := appcontract.Parse([]byte("app:\n  worker:\n    image: reg/app:1\n    public: true\ninit:\n  - {name: migrate, image: reg/app:1, command: [migrate]}\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -147,4 +147,9 @@ func TestSecretsAreImmutablePerGenerationAndConsumerAndPrunedOnlyAfterConvergenc
 	if len(parameters) != 4 {
 		t.Fatalf("did not keep exactly n and n-1: %v", parameters)
 	}
+}
+
+// noEstate stands in for the account check, which these tests do not exercise.
+func noEstate(context.Context, *awsecs.API, awsecs.Config) (awsecs.Estate, error) {
+	return awsecs.Estate{}, nil
 }
