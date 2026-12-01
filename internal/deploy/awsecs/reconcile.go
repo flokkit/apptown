@@ -44,7 +44,7 @@ func (d *Driver) Reconcile(ctx context.Context, p deploy.Placement, g int64, art
 	if pl.Generation != g {
 		return deploy.Observation{}, errors.New("AWS artifact generation differs from the admitted generation")
 	}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return deploy.Observation{}, err
 	}
@@ -174,7 +174,7 @@ func (d *Driver) finish(ctx context.Context, p deploy.Placement, g int64, h map[
 	}
 	failure := err
 	// The admitted old revision, never the desired revision, is the rollback target.
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return deploy.Observation{}, errors.Join(failure, err)
 	}
@@ -273,7 +273,7 @@ func (d *Driver) witness(ctx context.Context, h map[string]any) error {
 }
 func (d *Driver) Observe(ctx context.Context, p deploy.Placement) (deploy.Observation, error) {
 	o := deploy.Observation{Health: "unknown", Rollout: "absent", URL: p.URL, Handle: p.Handle}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return o, err
 	}
@@ -401,7 +401,7 @@ func (d *Driver) Observe(ctx context.Context, p deploy.Placement) (deploy.Observ
 	return o, nil
 }
 func (d *Driver) Runtime(ctx context.Context, p deploy.Placement, action string) error {
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return err
 	}
@@ -446,7 +446,7 @@ func (d *Driver) AdoptRunning(running string) map[string]any {
 // exits non-zero) still holds its database: nothing writes, so there is
 // nothing to stop, and its take-down and copies go on.
 func (d *Driver) StopWriters(ctx context.Context, p deploy.Placement, stopping func(string) error, started func(string)) (func(context.Context) []string, int, error) {
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return nil, 0, err
 	}

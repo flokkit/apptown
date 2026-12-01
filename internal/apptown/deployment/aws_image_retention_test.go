@@ -39,8 +39,8 @@ func TestAWSRetainedReleaseAdmissionDoesNotReadTheUnavailableHub(t *testing.T) {
 	a.ECRListTagsForResourceFunc = func(context.Context, *ecr.ListTagsForResourceInput) (*ecr.ListTagsForResourceOutput, error) {
 		return &ecr.ListTagsForResourceOutput{Tags: []ecrtypes.Tag{{Key: aws.String("apptown:instance"), Value: aws.String("installation")}, {Key: aws.String("apptown:deployment"), Value: aws.String(dep.ID.String())}}}, nil
 	}
-	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-		return a.API(), awsecs.Config{}, awsecs.Estate{}, nil
+	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+		return a.API(), awsecs.Config{}, nil
 	}, Owned: func(context.Context) ([]deploy.Owned, error) {
 		return []deploy.Owned{{Kind: "ecr-repository", ID: "repository", Name: "repository"}}, nil
 	}})

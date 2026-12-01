@@ -54,8 +54,8 @@ func TestObservationRequiresRunningTaskRevisionAndExplicitStop(t *testing.T) {
 				}
 				return &ecs.DescribeTasksOutput{Tasks: []types.Task{{TaskArn: aws.String("task"), TaskDefinitionArn: aws.String(revision), LastStatus: aws.String("RUNNING")}}}, nil
 			}
-			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), awsecs.Config{Cluster: "cluster"}, awsecs.Estate{}, nil
+			d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), awsecs.Config{Cluster: "cluster"}, nil
 			}})
 			got, err := d.Observe(t.Context(), p)
 			if state == "unreadable" {

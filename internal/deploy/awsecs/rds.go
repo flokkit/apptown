@@ -100,7 +100,11 @@ func (d *Driver) FulfilNeed(ctx context.Context, p deploy.Placement, need string
 	if err = d.Needs.RecordIntent(ctx, p.ID, need, requested); err != nil {
 		return empty, nil, err
 	}
-	a, c, e, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
+	if err != nil {
+		return empty, nil, err
+	}
+	e, err := d.Estate(ctx, a, c)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -266,7 +270,7 @@ func (m ManagedData) AppConnection(ctx context.Context, instance, database, user
 	if err != nil {
 		return deploy.Connection{}, err
 	}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return deploy.Connection{}, err
 	}
@@ -305,7 +309,7 @@ func (m ManagedData) adminJob(ctx context.Context, instance, command string) err
 	if err != nil {
 		return err
 	}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return err
 	}
@@ -342,7 +346,7 @@ func (m ManagedData) Backups(ctx context.Context, instance string) ([]deploy.Nat
 	if err != nil {
 		return nil, err
 	}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +371,7 @@ func (m ManagedData) DeleteInstance(ctx context.Context, instance string) error 
 	if err != nil {
 		return err
 	}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return err
 	}

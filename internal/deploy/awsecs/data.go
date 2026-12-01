@@ -22,7 +22,13 @@ import (
 
 // Dependencies bind a driver to one deployment's credentials and owned records.
 type Dependencies struct {
-	Client        func(context.Context) (*API, Config, Estate, error)
+	// Client opens the account and confirms the key's identity (one STS call). Inventory, reconcile and
+	// clean-up run every few minutes; the account check (about 25 AWS calls,
+	// including IAM policy simulations) runs only where its result is used.
+	Client func(context.Context) (*API, Config, error)
+	// Estate checks the account and reads the network a new resource joins:
+	// CheckAccount in production. Only render, database create and data jobs call it.
+	Estate        func(context.Context, *API, Config) (Estate, error)
 	Installation  string
 	Needs         deploy.NeedRecorder
 	PostgresSetup string
@@ -101,7 +107,7 @@ func (d *Driver) CheckEmptyDatabase(ctx context.Context, p deploy.Placement, ima
 }
 
 func (d *Driver) runJob(ctx context.Context, p deploy.Placement, image, command string, env map[string]string) (err error) {
-	if d.Client == nil || d.Owner == nil || d.Owned == nil || d.CopyImage == nil {
+	if d.Client == nil || d.Estate == nil || d.Owner == nil || d.Owned == nil || d.CopyImage == nil {
 		return errors.New("AWS data job needs its account, image copier and owned records")
 	}
 	values := map[string]string{}
@@ -132,7 +138,11 @@ func (d *Driver) runJob(ctx context.Context, p deploy.Placement, image, command 
 	if group == "" || logGroup == "" {
 		return errors.New("AWS data job has no recorded deployment network or log group")
 	}
-	a, c, e, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
+	if err != nil {
+		return err
+	}
+	e, err := d.Estate(ctx, a, c)
 	if err != nil {
 		return err
 	}

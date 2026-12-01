@@ -25,7 +25,7 @@ import (
 // ValidateTakeDown checks the complete recorded list before writers or routing
 // change, while the final copy still needs the deployment's resources.
 func (d *Driver) ValidateTakeDown(ctx context.Context, p deploy.Placement, owned []deploy.Owned) error {
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ var teardownOrder = []string{"listener-rule", "ecs-service", "ecs-task", "rds-in
 
 func (d *Driver) Teardown(ctx context.Context, p deploy.Placement, _ int64, td deploy.TakeDown) (deploy.TakenDown, error) {
 	out := deploy.TakenDown{}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -203,7 +203,7 @@ func (d *Driver) remove(ctx context.Context, a *API, c Config, o deploy.Owned) e
 // RemoveRoute stops new requests while the final copy still needs the task
 // network, image repository, parameters and logs.
 func (d *Driver) RemoveRoute(ctx context.Context, p deploy.Placement) error {
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return err
 	}
@@ -218,7 +218,7 @@ func (d *Driver) RemoveRoute(ctx context.Context, p deploy.Placement) error {
 	return d.remove(ctx, a, c, o)
 }
 func (d *Driver) Inventory(ctx context.Context) ([]deploy.Resource, error) {
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return nil, err
 	}

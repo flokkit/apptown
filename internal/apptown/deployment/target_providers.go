@@ -336,11 +336,13 @@ func (p *Providers) checkTarget(ctx context.Context, t *Target) (ok bool, detail
 	case KindS3Bucket:
 		return p.checkS3Bucket(ctx, s3BucketConfig(t))
 	case KindAWSECS:
-		_, _, e, err := p.awsClientFor(t)(ctx)
+		// Every few minutes: identity only. The account check runs at attach,
+		// before each deploy and in the hourly connection check.
+		_, c, err := p.awsClientFor(t)(ctx)
 		if err != nil {
 			return false, err.Error()
 		}
-		return true, "AWS answers; load balancer " + e.LoadBalancerDNS
+		return true, "AWS answers for account " + c.Account
 	case kindFlyMachines:
 		return p.checkFly(ctx, t)
 	}

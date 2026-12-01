@@ -39,7 +39,11 @@ func (d *Driver) Render(ctx context.Context, p deploy.Placement, src deploy.Sour
 	if p.Next < 1 {
 		return deploy.Artifact{}, errors.New("AWS render needs the generation the release will be admitted as")
 	}
-	a, c, e, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
+	if err != nil {
+		return deploy.Artifact{}, err
+	}
+	e, err := d.Estate(ctx, a, c)
 	if err != nil {
 		return deploy.Artifact{}, err
 	}
@@ -271,7 +275,7 @@ func (d *Driver) pruneParameters(ctx context.Context, p deploy.Placement, g int6
 	if err != nil {
 		return err
 	}
-	a, c, _, err := d.Client(ctx)
+	a, c, err := d.Client(ctx)
 	if err != nil {
 		return err
 	}

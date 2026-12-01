@@ -111,9 +111,9 @@ func TestDataJobsRequireObservedExitAndKeepCredentialsOutOfDefinitions(t *testin
 			}
 			driver := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation-one", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) {
 				return []deploy.Owned{{Kind: "security-group", ID: "sg-app"}, {Kind: "log-group", ID: "log-arn", Name: "/apptown/log"}}, nil
-			}, Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-				return a.API(), cfg, awsecs.Estate{}, nil
-			}, CopyImage: func(context.Context, deploy.Placement, string) (string, error) {
+			}, Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+				return a.API(), cfg, nil
+			}, Estate: noEstate, CopyImage: func(context.Context, deploy.Placement, string) (string, error) {
 				copied = true
 				return "ecr@sha256:abc", nil
 			}})

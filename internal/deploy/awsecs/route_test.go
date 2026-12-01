@@ -55,8 +55,8 @@ func TestListenerRulesTakeAFreePriorityAndNeverTouchAnotherRule(t *testing.T) {
 		return &elasticloadbalancingv2.DeleteRuleOutput{}, nil
 	}
 	owner := &jobOwner{items: []deploy.Owned{{Kind: "target-group", ID: "target"}}}
-	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, awsecs.Estate, error) {
-		return a.API(), awsecs.Config{Cluster: "cluster", Listener: listener, Domain: "apps.example"}, awsecs.Estate{}, nil
+	d := awsecs.NewDriver(awsecs.Dependencies{Installation: "installation", Owner: owner, Owned: func(context.Context) ([]deploy.Owned, error) { return owner.items, nil }, Client: func(context.Context) (*awsecs.API, awsecs.Config, error) {
+		return a.API(), awsecs.Config{Cluster: "cluster", Listener: listener, Domain: "apps.example"}, nil
 	}})
 	c := awsecs.Config{Cluster: "cluster", Listener: listener, Domain: "apps.example"}
 	_, rule, err := awsecs.EnsureRoute(d, t.Context(), a.API(), c, awsecs.Estate{}, p, "sg", appcontract.Part{Name: "web", Public: true, Port: 8080})
