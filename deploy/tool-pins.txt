@@ -47,7 +47,7 @@ biome           2.6.9        arg BIOME_VERSION
 # renovate: datasource=go depName=golang.org/x/tools/gopls versioning=semver
 gopls           v0.24.0       arg GOPLS_VERSION
 # renovate: datasource=npm depName=@earendil-works/pi-coding-agent versioning=semver
-pi              1.6.0         arg PI_VERSION
+pi              1.7.0         arg PI_VERSION
 # renovate: datasource=npm depName=pi-subagents versioning=semver
 pi-subagents    0.61.0        arg PI_SUBAGENTS_VERSION
 # renovate: datasource=npm depName=@narumitw/pi-lsp versioning=semver
