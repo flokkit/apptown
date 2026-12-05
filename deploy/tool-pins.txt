@@ -26,7 +26,7 @@
 node            24            image node
 golang          1.27.4        image golang
 # renovate: datasource=github-releases depName=astral-sh/uv versioning=semver
-uv              0.13.9        arg UV_VERSION, image ghcr.io/astral-sh/uv
+uv              0.13.12        arg UV_VERSION, image ghcr.io/astral-sh/uv
 # renovate: datasource=github-releases depName=jdx/mise versioning=semver
 mise            v2026.11.12    arg MISE_VERSION
 # renovate: datasource=github-releases depName=DarthSim/hivemind versioning=semver extractVersion=^v(?<version>.*)$
