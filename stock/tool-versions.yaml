@@ -18,7 +18,7 @@ tools:
   # The shell every guidance check, and AppTown's cache sweep, runs in.
   # renovate: datasource=docker depName=alpine/git versioning=docker
   apptown-sh:
-    "1": {version: v2.54.1, images: {run: "alpine/git:v2.54.1@sha256:29cff25811f790b9f72fc266bf8009a5a911714c0e03c31c47339c50909d9aef"}}
+    "1": {version: v2.56.1, images: {run: "alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec"}}
   # The df behind disk-space reads through Docker.
   apptown-df:
     "1": {version: 1.38.0, images: {run: "busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"}}
@@ -31,7 +31,7 @@ tools:
     "1.27": {version: 1.27.4}
   # renovate: datasource=node-version depName=node versioning=node
   node:
-    "24": {version: 24.22.1}
+    "24": {version: 24.23.0}
   # renovate: datasource=python-version depName=python versioning=pep440
   python:
     "3.12": {version: 3.12.16}
@@ -57,8 +57,8 @@ tools:
   # The PHP the WordPress starter's runtime image runs.
   # renovate: datasource=docker depName=php versioning=docker
   php:
-    "8.3": {version: 8.3.36}
+    "8.3": {version: 8.3.37}
   postgres:
-    "16": {version: "16.15", images: {run: "postgres:16.15-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"}}
+    "16": {version: "16.16", images: {run: "postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"}}
   mariadb:
     "11.4": {version: 11.4.13, images: {run: "mariadb:11.4.13@sha256:250e1609e93c0e6aecf64bfbab2d84d5e89d2481540fe77447ff6c855c3b1873"}}

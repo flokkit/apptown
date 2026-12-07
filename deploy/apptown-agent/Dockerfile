@@ -24,7 +24,7 @@ FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a
 ARG GOPLS_VERSION=v0.24.0
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; CGO_ENABLED=0 GOBIN=/out go install golang.org/x/tools/gopls@${GOPLS_VERSION} && /out/gopls version
 
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
 # The headers native gems and wheels build against when no precompiled build
 # fits (a lockfile on the ruby platform, psycopg2, an older pg): libpq for
@@ -49,11 +49,11 @@ RUN printf '#!/bin/sh\nset -e\ncase "$(dpkg --print-architecture)" in amd64) s=$
 
 # uv for python projects, from its release archive
 # renovate: datasource=github-releases depName=astral-sh/uv versioning=semver
-ARG UV_VERSION=0.13.9
-# renovate: checksum=astral-sh/uv version=0.13.9
-ARG UV_SHA256_AMD64=a7fbaff2b9a271d85c1bdb540941090fd1ce011797b4abeb48e4dcd39c2471d5
-# renovate: checksum=astral-sh/uv version=0.13.9
-ARG UV_SHA256_ARM64=0797542018e541a9288855df555c8077eed06f7a47d206362030480e8ecc9f3d
+ARG UV_VERSION=0.13.13
+# renovate: checksum=astral-sh/uv version=0.13.13
+ARG UV_SHA256_AMD64=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9
+# renovate: checksum=astral-sh/uv version=0.13.13
+ARG UV_SHA256_ARM64=0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; case "$(dpkg --print-architecture)" in amd64) t=x86_64;; arm64) t=aarch64;; esac \
     && curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${t}-unknown-linux-gnu.tar.gz" -o /tmp/uv.tgz \
     && sha "$UV_SHA256_AMD64" "$UV_SHA256_ARM64" /tmp/uv.tgz \
@@ -65,12 +65,12 @@ RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 
 # routing comes from AppTown-generated /etc/mise/config.toml at run time.
 # MISE_MIRROR is overridable to pull mise itself through a local proxy.
 # renovate: datasource=github-releases depName=jdx/mise versioning=semver
-ARG MISE_VERSION=v2026.11.12
+ARG MISE_VERSION=v2026.12.4
 ARG MISE_MIRROR=https://github.com
-# renovate: checksum=jdx/mise version=v2026.11.12
-ARG MISE_SHA256_AMD64=9c12c24f5eac6b6357e5265e2629166cc3005459037f5d747680a99e375ff2ab
-# renovate: checksum=jdx/mise version=v2026.11.12
-ARG MISE_SHA256_ARM64=52f4a75495bde5571d5d0a45b4d9b5227c2c099b92f9be85328569e67b12c553
+# renovate: checksum=jdx/mise version=v2026.12.4
+ARG MISE_SHA256_AMD64=afd33f0ecd6682a1760541af388d3b3edb005b7b225193af87221cba0bc45128
+# renovate: checksum=jdx/mise version=v2026.12.4
+ARG MISE_SHA256_ARM64=ddf0f92897d024ee839a6c06358df6a7a2563cf04f33f7fd4d27618dfa525a46
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; arch=$(dpkg --print-architecture) && case "$arch" in amd64) m=x64;; arm64) m=arm64;; *) echo "unsupported arch $arch" && exit 1;; esac \
     && curl -fsSL "${MISE_MIRROR}/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-${m}" -o /usr/local/bin/mise \
     && sha "$MISE_SHA256_AMD64" "$MISE_SHA256_ARM64" /usr/local/bin/mise \
@@ -94,10 +94,10 @@ LABEL apptown.hivemind.version=${HIVEMIND_VERSION}
 
 # glab: GitLab CLI for steps granted scoped SCM access (with: {scm: true}).
 # Auth arrives purely via env (GITLAB_HOST/GITLAB_TOKEN) at step time.
-ARG GLAB_VERSION=1.55.0
+ARG GLAB_VERSION=1.135.0
 ARG GITLAB_MIRROR=https://gitlab.com
-ARG GLAB_SHA256_AMD64=ae3feac2aa1034a585e4a24787970dacd30f07906cdc75af8911c32d158b44e8
-ARG GLAB_SHA256_ARM64=36c7368617111148dd34e5cd86ffa11665f76101e4ba396db943f8d17ceaa989
+ARG GLAB_SHA256_AMD64=e2eba0ce951b1cdf96b7f7b5a81a6048df38f7ee9b62013c771cfbf9c8302a05
+ARG GLAB_SHA256_ARM64=8d11f94990025840e659f9578dde2ca2baf9f33cfc4d32a2a0cb499b64e8c4e1
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; arch=$(dpkg --print-architecture) \
     && curl -fsSL "${GITLAB_MIRROR}/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_${arch}.deb" -o /tmp/glab.deb \
     && sha "$GLAB_SHA256_AMD64" "$GLAB_SHA256_ARM64" /tmp/glab.deb \
@@ -115,17 +115,17 @@ ARG DOCKER_VERSION=27.5.1
 # renovate: datasource=github-releases depName=docker/buildx versioning=semver extractVersion=^v(?<version>.*)$
 ARG BUILDX_VERSION=0.39.1
 # renovate: datasource=github-releases depName=docker/compose versioning=semver extractVersion=^v(?<version>.*)$
-ARG COMPOSE_VERSION=5.8.0
+ARG COMPOSE_VERSION=5.8.1
 ARG DOCKER_SHA256_AMD64=4f798b3ee1e0140eab5bf30b0edc4e84f4cdb53255a429dc3bbae9524845d640
 ARG DOCKER_SHA256_ARM64=e6b53725a73763ab3f988c73f8772eaed429754c1a579db5ff11f21990fd1817
 # renovate: checksum=docker/buildx version=v0.39.1
 ARG BUILDX_SHA256_AMD64=903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
 # renovate: checksum=docker/buildx version=v0.39.1
 ARG BUILDX_SHA256_ARM64=05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8
-# renovate: checksum=docker/compose version=v5.8.0
-ARG COMPOSE_SHA256_AMD64=b8840f5008c447f41fce0a57ae3adeab42c89b1eb6e6012524bcabbfb4ffbaf6
-# renovate: checksum=docker/compose version=v5.8.0
-ARG COMPOSE_SHA256_ARM64=1a9c918b2fb49b9c87f0018c64b5abd0d30715155e98dc939779fbaee6c414d3
+# renovate: checksum=docker/compose version=v5.8.1
+ARG COMPOSE_SHA256_AMD64=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+# renovate: checksum=docker/compose version=v5.8.1
+ARG COMPOSE_SHA256_ARM64=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; arch=$(dpkg --print-architecture) && case "$arch" in amd64) d=x86_64;; arm64) d=aarch64;; *) echo "unsupported arch $arch" && exit 1;; esac \
     && curl -fsSL "https://download.docker.com/linux/static/stable/${d}/docker-${DOCKER_VERSION}.tgz" -o /tmp/docker.tgz \
     && sha "$DOCKER_SHA256_AMD64" "$DOCKER_SHA256_ARM64" /tmp/docker.tgz \
@@ -150,7 +150,7 @@ LABEL apptown.compose.version=${COMPOSE_VERSION}
 # (Python lint/fix), gopls (Go, built in the stage above). Rust/Java servers
 # can be added later. The npm and uv download caches are not used at run time.
 # renovate: datasource=npm depName=@biomejs/biome versioning=semver
-ARG BIOME_VERSION=2.6.9
+ARG BIOME_VERSION=2.6.10
 # renovate: datasource=pypi depName=ruff versioning=pep440
 ARG RUFF_VERSION=0.17.6
 COPY --from=gopls /out/gopls /usr/local/bin/gopls
@@ -166,7 +166,7 @@ LABEL apptown.lsp.servers=biome,ruff,gopls
 
 # pi itself
 # renovate: datasource=npm depName=@earendil-works/pi-coding-agent versioning=semver
-ARG PI_VERSION=1.6.0
+ARG PI_VERSION=1.8.0
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; npm install -g --ignore-scripts @earendil-works/pi-coding-agent@${PI_VERSION} && npm cache clean --force
 COPY --chmod=755 run-pi /usr/local/bin/apptown-pi
 # Runtime version surfaces in step evidence via this label (receipts).
@@ -208,7 +208,7 @@ LABEL apptown.pi-subagents.version=${PI_SUBAGENTS_VERSION}
 # gains npm:@narumitw/pi-lsp. Off by default — trust:never means a repo can't
 # enable it, only a blessed pack/setting can.
 # renovate: datasource=npm depName=@narumitw/pi-lsp versioning=semver
-ARG PI_LSP_VERSION=0.49.12
+ARG PI_LSP_VERSION=0.49.14
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; npm_config_ignore_scripts=true HOME=/opt/pi-baked pi install npm:@narumitw/pi-lsp@${PI_LSP_VERSION}
 LABEL apptown.pi-lsp.version=${PI_LSP_VERSION}
 

@@ -26,7 +26,7 @@ func TestCatalogPricesProviderTokenSemantics(t *testing.T) {
 		input             int64
 	}{
 		{"openai", "openai-responses", "gpt-6.1-terra", 1010},
-		{"anthropic", "anthropic-messages", "claude-sonnet-4-5", 800},
+		{"anthropic", "anthropic-messages", "claude-sonnet-4-6", 800},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
 			p := &inferenceProvider{name: tc.provider, api: tc.api}

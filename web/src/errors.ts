@@ -33,7 +33,9 @@ export function reportingOptions(dsn: string, release?: string): Sentry.BrowserO
     dsn,
     release: release ? `apptown-ui@${release}` : undefined,
     environment: window.location.hostname,
-    sendDefaultPii: false,
+    // Send no personal data: no user or IP address, cookies, headers or
+    // request bodies (the SDK collects all of them unless told not to).
+    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [] },
     tracesSampleRate: 0,
     beforeSend: (event) => scrubLinkTokens(event),
     beforeBreadcrumb: (crumb) => scrubLinkTokens(crumb),

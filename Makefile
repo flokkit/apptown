@@ -321,7 +321,7 @@ check-race:              ## the race detector on the default tier (CI runs this)
 
 # The image CI runs the rule in (a local semgrep, when installed, runs it
 # instead); pinned by version and digest.
-SEMGREP_IMAGE = semgrep/semgrep:1.186.0@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1
+SEMGREP_IMAGE = semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
 # The container gets only what the rule reads, read-only: Docker Desktop on
 # macOS keeps a host file handle for every file a container touches until it
 # restarts, and a whole-checkout mount left about 43,000 per worktree, most

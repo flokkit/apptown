@@ -23,14 +23,14 @@ python:3.13.16-alpine3.24
 # (apptown-df, apptown-sh, static-server, private-docker), and the scanners
 # the integration tests run (stock/scanners.yaml).
 busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
-alpine/git:v2.54.0@sha256:6a1fdb962814ca11508ca8d1bab94375b5b7ac4e4a9a40981c29fc32c02f095d
+alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
 caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
 docker:27.5.1-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce
 # Tests that name these tags themselves.
 alpine/git:v2.47.2
 caddy:2-alpine
 docker:27-dind
-aquasec/trivy:0.76.2
+aquasec/trivy:0.77.0
 zricethezav/gitleaks:v8.30.1
 
 # The seeds the integration tests build (stock/seeds).
