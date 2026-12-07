@@ -233,14 +233,20 @@ func TestIntegrationBeforeReleaseRestoresRowsCodeAndEarlierPostgres(t *testing.T
 	if got := psql(t, pg["main"], "SELECT string_agg(n::text,',' ORDER BY n) FROM ledger"); got != "41" {
 		t.Fatalf("restored rows: %q", got)
 	}
-	response, err := http.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	code, err := io.ReadAll(response.Body)
-	if err != nil || string(code) != "old" {
-		t.Fatalf("restored code: %q %v", code, err)
+	// The relaunched container's port takes connections before the server in
+	// it listens, so a first request can be dropped (heavy-main, 7 Dec 2026).
+	var code []byte
+	if !poll.Until(t.Context(), 30*time.Second, 200*time.Millisecond, func() bool {
+		response, err := http.Get(url)
+		if err != nil {
+			code = []byte(err.Error())
+			return false
+		}
+		defer response.Body.Close()
+		code, err = io.ReadAll(response.Body)
+		return err == nil && string(code) == "old"
+	}) {
+		t.Fatalf("restored code: %q", code)
 	}
 	dep, err = s.Deployments.ByName(t.Context(), pid, "main")
 	if err != nil {
