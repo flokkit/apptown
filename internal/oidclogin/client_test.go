@@ -242,7 +242,7 @@ func TestProviderJWKParsingBoundsRSAParameters(t *testing.T) {
 		if bits == 4096 && err != nil {
 			t.Fatalf("modulus at limit rejected: %v", err)
 		}
-		if bits == 4097 && (err == nil || !strings.Contains(err.Error(), "modulus too large")) {
+		if bits == 4097 && !errors.Is(err, jose.ErrUnsupportedKeyType) {
 			t.Errorf("oversize modulus must hit size guard, got %v", err)
 		}
 	}

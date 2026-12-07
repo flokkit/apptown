@@ -5,8 +5,8 @@
 # every AppTown that runs containers on Linux). scripts/ci-heavy.sh builds it
 # with no context. Every pin is an ARG default here, the one place it is set;
 # the bases and the npm registry are the public upstreams.
-ARG GO_IMAGE=golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee
-ARG NODE_IMAGE=node:24@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623
+ARG GO_IMAGE=golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+ARG NODE_IMAGE=node:24@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
 FROM ${GO_IMAGE} AS go
 
 # node: a test reads the static server's values back in JavaScript. The
@@ -17,12 +17,12 @@ ENV PATH=/usr/local/go/bin:/root/go/bin:$PATH
 
 # The Docker CLI with its buildx and compose plugins, pinned by version and
 # digest (x86_64 static builds); the daemon is the host's, through its socket.
-ARG DOCKER_CLI_VERSION=29.10.0
-ARG DOCKER_CLI_SHA256=7c1ebadc65c716cdc6d35fc78759ed0e4317debf43c21dd12f066f2006999def
+ARG DOCKER_CLI_VERSION=29.10.1
+ARG DOCKER_CLI_SHA256=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962
 ARG DOCKER_BUILDX_VERSION=v0.39.1
 ARG DOCKER_BUILDX_SHA256=903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
-ARG DOCKER_COMPOSE_VERSION=v5.8.0
-ARG DOCKER_COMPOSE_SHA256=b8840f5008c447f41fce0a57ae3adeab42c89b1eb6e6012524bcabbfb4ffbaf6
+ARG DOCKER_COMPOSE_VERSION=v5.8.1
+ARG DOCKER_COMPOSE_SHA256=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
 RUN set -e; plugins=/usr/local/lib/docker/cli-plugins; mkdir -p "$plugins" \
     && curl -fsSL -o /tmp/docker.tgz "https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz" \
     && echo "${DOCKER_CLI_SHA256}  /tmp/docker.tgz" | sha256sum -c - \
@@ -50,7 +50,7 @@ RUN set -e; dir="oxipng-${OXIPNG_VERSION}-x86_64-unknown-linux-musl" \
 # nightly's prepare installs the same Playwright version, read from here.
 # No package's install script runs (--ignore-scripts): Chromium comes from
 # the explicit playwright install, and Pi needs none.
-ARG PLAYWRIGHT_VERSION=1.65.1
+ARG PLAYWRIGHT_VERSION=1.65.2
 ARG PI_VERSION
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 RUN set -e; test -n "${PI_VERSION}" \

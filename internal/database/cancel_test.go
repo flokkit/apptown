@@ -137,10 +137,10 @@ func (c writeCutByCancel) SetDeadline(t time.Time) error {
 }
 
 // A statement whose write the caller's cancellation cuts short fails with
-// the cancellation, not with the network timeout the cancellation caused:
-// pgx turns a deadline into the context's error when it reads, but not when
-// it writes. (22 Oct: a cancelled preview request returned "write failed:
-// write tcp ...: i/o timeout" where its caller looked for context.Canceled.)
+// the cancellation, not with the network timeout the cancellation caused.
+// (22 Oct: a cancelled preview request returned "write failed: write tcp
+// ...: i/o timeout" where its caller looked for context.Canceled; pgx 5.12
+// reports a cancelled write as the cancellation.)
 func TestACancelledWriteFailsWithTheCancellation(t *testing.T) {
 	t.Parallel()
 	var armed, once atomic.Bool
@@ -166,9 +166,5 @@ func TestACancelledWriteFailsWithTheCancellation(t *testing.T) {
 	err := db.SQL().QueryRowContext(ctx, "SELECT 1").Scan(&one)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("a statement its caller cancelled while it was written: %v", err)
-	}
-	var ne net.Error
-	if !errors.As(err, &ne) || !ne.Timeout() {
-		t.Fatalf("the network's own words are lost: %v", err)
 	}
 }

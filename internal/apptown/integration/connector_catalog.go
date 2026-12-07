@@ -71,7 +71,7 @@ func ConnectorCatalog() []ConnectorSpec {
 					// the rule can never be acted on here (excluding it per project
 					// would be the wrong tool).
 					Config: map[string]any{
-						"description": "SAST via semgrep", "image": "semgrep/semgrep:1.186.0",
+						"description": "SAST via semgrep", "image": "semgrep/semgrep:1.188.0",
 						"command": "semgrep scan --config auto --exclude-rule go.lang.security.audit.net.use-tls.use-tls --sarif --output /work/.apptown/semgrep.sarif /work",
 						"report":  ".apptown/semgrep.sarif", "format": "sarif", "kind": "sast", "network": true,
 						"appliesTo": []string{"repository"},
@@ -79,7 +79,7 @@ func ConnectorCatalog() []ConnectorSpec {
 				{Name: "trivy", Title: "Trivy", Icon: "trivy", Suggest: "trivy",
 					Description: "Filesystem vulnerability and misconfiguration scanning.",
 					Config: map[string]any{
-						"description": "vuln/misconfig scanning via trivy", "image": "aquasec/trivy:0.76.2",
+						"description": "vuln/misconfig scanning via trivy", "image": "aquasec/trivy:0.77.0",
 						"command": "fs --scanners vuln,misconfig --cache-backend memory --format sarif --output /work/.apptown/trivy.sarif /work",
 						"report":  ".apptown/trivy.sarif", "format": "sarif", "kind": "vuln", "network": true,
 						"appliesTo": []string{"repository"},
@@ -114,7 +114,7 @@ func ConnectorCatalog() []ConnectorSpec {
 			},
 			Fields: []ConnectorField{
 				{Key: "description", Label: "Description", Type: "string"},
-				{Key: "image", Label: "Image", Type: "string", Placeholder: "semgrep/semgrep:1.186.0", Help: "Pin a tag — the config hash is pinned into run receipts."},
+				{Key: "image", Label: "Image", Type: "string", Placeholder: "semgrep/semgrep:1.188.0", Help: "Pin a tag — the config hash is pinned into run receipts."},
 				{Key: "command", Label: "Command", Type: "command", Placeholder: "semgrep scan --sarif --output /work/.apptown/semgrep.sarif /work", Help: "Args to the image entrypoint. Exit 0 = clean, 1 = findings, else error."},
 				{Key: "report", Label: "Report path", Type: "string", Placeholder: ".apptown/semgrep.sarif", Help: "Workspace-relative report file, attached as evidence."},
 				{Key: "format", Label: "Findings format", Type: "select", Options: ",sarif,osv", Help: "Enables the structured findings layer; empty = exit-code verdict only."},

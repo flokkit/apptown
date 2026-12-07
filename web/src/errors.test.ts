@@ -11,6 +11,10 @@ describe('browser error reports', () => {
     expect(reportingOptions('https://public@errors.example.test/1', 'deadbeef').release).toBe('apptown-ui@deadbeef')
   })
 
+  it('collect no personal data', () => {
+    expect(reportingOptions('https://public@errors.example.test/1').dataCollection).toEqual({ userInfo: false, cookies: false, httpHeaders: false, httpBodies: [] })
+  })
+
   afterEach(async () => { await Sentry.close(); window.history.replaceState(null, '', '/') })
 
   it('carry no invite or password reset token', async () => {

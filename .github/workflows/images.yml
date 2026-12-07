@@ -110,9 +110,9 @@ jobs:
             [ "$got" = "$DIGEST" ] || { echo "::error::$tag is $got, not the candidate's $DIGEST"; exit 1; }
           done
       - if: env.PUBLIC == 'true'
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: 'v3.1.4'
+          cosign-release: 'v3.1.6'
       - if: env.PUBLIC == 'true'
         env:
           DIGEST: ${{ steps.index.outputs.digest }}
@@ -141,9 +141,9 @@ jobs:
           gh run download "${{ needs.candidate.outputs.run }}" -R "$GITHUB_REPOSITORY" -n release -D dist
           gh run download "${{ needs.candidate.outputs.run }}" -R "$GITHUB_REPOSITORY" -n upgrade-fixture -D dist
       - if: env.PUBLIC == 'true'
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: 'v3.1.4'
+          cosign-release: 'v3.1.6'
       - if: env.PUBLIC == 'true'
         run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
       - run: |
@@ -246,7 +246,7 @@ jobs:
       - run: |
           gh run download "${{ needs.candidate.outputs.run }}" -R "$GITHUB_REPOSITORY" -n tour -D "$RUNNER_TEMP/tour"
           cp -R "$RUNNER_TEMP/tour/." site/tour/
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::078142186677:role/apptown-site-publisher
           aws-region: us-east-1

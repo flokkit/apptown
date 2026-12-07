@@ -60,7 +60,7 @@ export function useTerminal(sessionId: string | null, mayAct: boolean, into: Ref
     const enc = new TextEncoder()
     let closed = false
     let retry = 0
-    const pending: Uint8Array[] = [] // keystrokes typed before the socket opens
+    const pending: Uint8Array<ArrayBuffer>[] = [] // keystrokes typed before the socket opens
 
     const connect = () => {
       if (closed) return

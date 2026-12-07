@@ -36,6 +36,9 @@ export function renderMd(src: string | null | undefined): string {
   const html = marked.parse(src ?? '') as string
   // The fragment stays inert until every image source has been classified.
   const fragment = DOMPurify.sanitize(html, { ...SANITIZE, RETURN_DOM_FRAGMENT: true })
+  // DOMPurify returns no fragment for input it cannot parse: show nothing
+  // rather than unsanitized text.
+  if (!fragment) return ''
   {
     fragment.querySelectorAll('details, summary').forEach(el => {
       const replacement = document.createElement(el.tagName === 'DETAILS' ? 'section' : 'h4')

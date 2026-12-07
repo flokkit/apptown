@@ -527,10 +527,11 @@ func TestMCPProtocolErrors(t *testing.T) {
 	req := httptest.NewRequest("POST", "/mcp/user", strings.NewReader(mcp_rpc(7, "ping", nil)))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("MCP-Protocol-Version", "1999-01-01")
 	pw := httptest.NewRecorder()
 	a.Handler().ServeHTTP(pw, req)
-	if pw.Code != 400 {
+	if pw.Code != 400 || !strings.Contains(strings.ToLower(pw.Body.String()), "protocol version") {
 		t.Fatalf("unsupported protocol header must 400: %d %s", pw.Code, pw.Body.String())
 	}
 }
