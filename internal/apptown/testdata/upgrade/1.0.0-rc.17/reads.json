@@ -1,0 +1,192 @@
+{
+  "subjects": {
+    "Change": "01a20e5f-5984-7000-908d-e697473075dd",
+    "Run": "01a20e5f-59a1-7000-b19d-76b3e2f62fc6",
+    "Accept": "01a20e5f-59a1-7005-a449-5a6165822df4",
+    "Pack": "upgrade-team"
+  },
+  "reads": {
+    "adoption": {
+      "createdBy": "boss",
+      "digest": "0f4e0cf5f3387e4edf272bd9d771a1bcb4992f39bd9fa95392b735d8a7239a6f",
+      "id": "01a20e5f-5a36-7002-984a-9d2175f756eb",
+      "kind": "adopt",
+      "reason": "adopted under Settings › Guidance: upgrade-team v1, 1 block(s) of its own.",
+      "receipt": {
+        "extensions": [],
+        "guidance": [
+          {
+            "blockId": "01a20e5f-5a0f-7000-85ac-d82e4ebd92f1",
+            "name": "upgrade-guidance",
+            "position": 0,
+            "version": 1
+          }
+        ],
+        "packs": [
+          "upgrade-team"
+        ],
+        "policies": [],
+        "resolver": 1,
+        "workflows": []
+      },
+      "revision": 3
+    },
+    "approval": {
+      "config": {
+        "means": "the change does what its title says"
+      },
+      "evidence": {
+        "approvals": 1,
+        "approver": "owner",
+        "at": "2026-11-24T16:24:19.712551701Z",
+        "candidate": "cca94d346222cd24fc089d523a775ad452888e81",
+        "decision": "approve",
+        "decisions": [
+          {
+            "adds": {
+              "base": "cca94d346222cd24fc089d523a775ad452888e81",
+              "digest": "63d0c27f5fc5f49dc3b599c807d2eaacd462ea2da822d10a8971068ec8fa1703",
+              "head": "cca94d346222cd24fc089d523a775ad452888e81",
+              "lines": [],
+              "nothingNew": "Nothing new in secrets, services or app parts",
+              "readFrom": "secrets, services and app parts",
+              "rows": [
+                {
+                  "added": [],
+                  "name": "secrets",
+                  "removed": []
+                },
+                {
+                  "added": [],
+                  "name": "services",
+                  "removed": []
+                },
+                {
+                  "added": [],
+                  "name": "app parts",
+                  "removed": []
+                }
+              ]
+            },
+            "approver": "owner",
+            "at": "2026-11-24T16:24:19.712551701Z",
+            "candidate": "cca94d346222cd24fc089d523a775ad452888e81",
+            "comment": "",
+            "decision": "approve",
+            "principal": "01a20e5f-58e9-7000-b6cb-e1a482c8faba",
+            "via": "open"
+          }
+        ],
+        "means": "the change does what its title says",
+        "quorum": 1
+      },
+      "id": "01a20e5f-59a1-7005-a449-5a6165822df4",
+      "name": "accept",
+      "runId": "01a20e5f-59a1-7000-b19d-76b3e2f62fc6",
+      "status": "pass",
+      "type": "approval"
+    },
+    "change": {
+      "id": "01a20e5f-5984-7000-908d-e697473075dd",
+      "number": 1,
+      "openedBy": "owner",
+      "openedByPrincipal": "01a20e5f-58e9-7000-b6cb-e1a482c8faba",
+      "projectId": "00000000-0001-7000-8000-000000000000",
+      "runId": "01a20e5f-59a1-7000-b19d-76b3e2f62fc6",
+      "title": "Make the duck faster",
+      "type": "change"
+    },
+    "pack": {
+      "pack": {
+        "declaration": {
+          "guidance": [
+            "upgrade-guidance"
+          ],
+          "policies": [],
+          "workflows": []
+        },
+        "description": "How the team works",
+        "latest": 1,
+        "name": "upgrade-team",
+        "origin": "",
+        "recommended": 1
+      },
+      "versions": [
+        {
+          "at": "2026-11-24T16:24:19Z",
+          "declaration": {
+            "guidance": [
+              "upgrade-guidance"
+            ],
+            "policies": [],
+            "workflows": []
+          },
+          "note": "published contents",
+          "pins": {
+            "blocks": {
+              "upgrade-guidance": 1
+            },
+            "workflows": {}
+          },
+          "spec": {
+            "guidance": [
+              "upgrade-guidance"
+            ],
+            "policies": [],
+            "workflows": []
+          },
+          "version": 1
+        }
+      ]
+    },
+    "releases": [
+      {
+        "approvedBy": "preview-owner",
+        "commitSha": "cca94d346222cd24fc089d523a775ad452888e81",
+        "deployment": "main",
+        "deploymentId": "01a20e5f-5a3d-7000-8f93-4c3e1596d4f4",
+        "externalRef": "registry.example/original@sha256:receipt",
+        "generation": 1,
+        "id": "01a20e5f-5a41-7000-aa35-00ae72100be7",
+        "number": 1,
+        "state": "released"
+      }
+    ],
+    "repository": {
+      ".gitignore": ".apptown/*\n!.apptown/app.yaml\nnode_modules/",
+      "commit": "cca94d346222cd24fc089d523a775ad452888e81"
+    },
+    "run": {
+      "adoptionId": "01a20e5f-58f1-7000-94c3-096fc0113aa6",
+      "changeId": "01a20e5f-5984-7000-908d-e697473075dd",
+      "id": "01a20e5f-59a1-7000-b19d-76b3e2f62fc6",
+      "kind": "lifecycle",
+      "number": 1,
+      "projectId": "00000000-0001-7000-8000-000000000000",
+      "workflowName": "implement",
+      "workflowVersion": 1
+    },
+    "transcript": [
+      {
+        "actor": "owner",
+        "ended": true,
+        "id": "01a20e5f-5a4f-7000-95de-6e36639ffffd",
+        "messages": [
+          {
+            "role": "you",
+            "text": "what does it do"
+          },
+          {
+            "role": "helper",
+            "text": "ok"
+          }
+        ]
+      }
+    ],
+    "workspace": {
+      ".gitignore": ".apptown/*\n!.apptown/app.yaml\nnode_modules/",
+      "branch": "apptown/change-01a20e5f-5984-7000-908d-e697473075dd",
+      "candidate": "cca94d346222cd24fc089d523a775ad452888e81"
+    }
+  }
+}
