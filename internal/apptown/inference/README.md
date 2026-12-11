@@ -44,6 +44,13 @@ authorized by its route or job, so there is no token and no network check; the
 workload is `apptown`, acting as `apptown-system` unless the call names an actor.
 The gateway is always constructed; `-inference-url` only opens the listener.
 
+Both paths send `HTTP-Referer: https://apptown.dev` and
+`X-Title: AppTown (<public host>)`, using the configured public host without its
+scheme. Without a public host the title is `AppTown`. The shared upstream
+dispatcher sets these after binding headers; agent titles cannot replace them.
+OpenRouter groups calls by this title in Activity → by App. Role, workflow and
+project spending remains available on AppTown's Usage page.
+
 `Catalog.Models` lists only enabled patterns for built-in OpenAI, Anthropic and
 OpenRouter providers. An empty enabled list offers and admits nothing, including
 the configured default. Custom endpoints with no enabled list use live discovery,

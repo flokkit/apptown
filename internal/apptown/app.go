@@ -371,7 +371,7 @@ func New(ctx context.Context, db *database.DB, input Config) (*App, error) {
 	// The gateway is always built: AppTown's own model calls go through
 	// it (Ask). -inference-url opens its listener to runtimes.
 	a.inference = inference.New(cfg.inferenceNetworks, inferenceIdentityFor(a), a.providers, a.Usage.Requests).Clocked(cfg.clock.Now).Instrument(a.telemetry.tracer, a.telemetry.meter).LinkAttempts(a.telemetry.links.Lookup).
-		ChooseModels(a.evalGate.AdmitModel).ChooseJudge(a.evalGate.AdmitJudge)
+		ChooseModels(a.evalGate.AdmitModel).ChooseJudge(a.evalGate.AdmitJudge).AttributeTo(cfg.publicHost)
 	// Built before its users; the change console is built over it.
 	a.chatSaves = changeconsole.NewSaves(changeconsole.SavesDependencies{DB: db, Sessions: a.Console, Remote: a.workerChats, Branches: a.branches,
 		Publisher: repositoryPublisher{attachments: a.repositoryAttachments, db: db, now: cfg.clock.Now}, DataDir: cfg.dataDir, Now: cfg.clock.Now})
