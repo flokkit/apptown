@@ -16,6 +16,7 @@ import (
 
 	"github.com/flokkit/apptown/internal/apptown/identity"
 	"github.com/flokkit/apptown/internal/apptown/modelcall"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 )
 
 // appTownActor is the actor of AppTown's own model calls when the caller
@@ -47,6 +48,13 @@ func (g *Gateway) Ask(ctx context.Context, call modelcall.Call) (string, *modelc
 	}
 	if call.Purpose == "" {
 		return "", nil, errors.New("an AppTown model call must say what it is for")
+	}
+	cause, usable, err := g.resources.Usable(ctx, resources.Binding(name))
+	if err != nil {
+		return "", nil, err
+	}
+	if !usable {
+		return "", nil, &resources.Blocked{Resource: resources.Binding(name), Cause: cause}
 	}
 	ps, err := g.providers(ctx)
 	if err != nil {
@@ -90,6 +98,9 @@ func (g *Gateway) Ask(ctx context.Context, call modelcall.Call) (string, *modelc
 	callCtx, cancel := context.WithTimeout(spanCtx, g.timeout)
 	defer cancel()
 	a := g.send(callCtx, p, id, path, raw)
+	if err := g.markRefused(ctx, p, id, a.status); err != nil {
+		a.err = fmt.Errorf("recording the model connection failure: %w", err)
+	}
 	if a.outcome == "" {
 		a.outcome = "upstream_error"
 	}

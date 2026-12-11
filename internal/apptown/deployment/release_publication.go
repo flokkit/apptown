@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/flokkit/apptown/internal/apptown/resources"
+
 	"github.com/flokkit/apptown/internal/ids"
 
 	"github.com/flokkit/apptown/internal/database"
@@ -226,8 +228,11 @@ func (s *Service) PublishRelease(ctx context.Context, in ReleasePublication) (*R
 	if err != nil {
 		return nil, err
 	}
-	repo, err := s.env.ReleaseRepository(ctx, projectID)
+	repo, destination, err := s.env.releaseDestination(ctx, projectID)
 	if err != nil {
+		return nil, err
+	}
+	if err := (&resources.Service{Bindings: s.env.integrations}).Require(ctx, resources.Binding(destination.BindingName)); err != nil {
 		return nil, err
 	}
 	purpose, err := s.env.Purpose(ctx, projectID)
@@ -256,6 +261,15 @@ func (s *Service) PublishRelease(ctx context.Context, in ReleasePublication) (*R
 			got, err = oci.Publish(ctx, layout, repo, tag, in.Platform)
 		}
 		if err != nil {
+			var refusal *oci.UploadRefused
+			if errors.As(err, &refusal) {
+				if recordErr := s.env.integrations.MarkFailed(context.WithoutCancel(ctx), destination.BindingID, destination.BindingVersion, refusal.Error(), ""); recordErr != nil {
+					return nil, fmt.Errorf("recording registry failure: %w", recordErr)
+				}
+			}
+			if blocked := (&resources.Service{Bindings: s.env.integrations}).Require(ctx, resources.Binding(destination.BindingName)); blocked != nil {
+				return nil, blocked
+			}
 			return nil, fmt.Errorf("publishing the release's image %s to %s: %w", img.Name, repo.Name, err)
 		}
 		published[img.Name], registry = got.Reference(), got.Repository

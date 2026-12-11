@@ -308,3 +308,8 @@ LEFT JOIN LATERAL (SELECT x.step_id,x.digest,x.unavailable FROM agent_transcript
 WHERE s.id=sqlc.arg(step_id) AND r.id=sqlc.arg(run_id) AND r.project_id=sqlc.arg(project_id)
 AND (sqlc.arg(attempt)::bigint=0 OR e.payload_json->>'attempt'=sqlc.arg(attempt)::bigint::text)
 ORDER BY e.id DESC LIMIT 1;
+
+-- name: BlockedSteps :many
+SELECT s.* FROM steps s JOIN runs r ON r.id=s.run_id
+WHERE r.status='running' AND s.stage=r.current_stage AND s.status='error'
+AND s.evidence_json->'blockedOn' IS NOT NULL ORDER BY s.id;

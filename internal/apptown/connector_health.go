@@ -226,6 +226,16 @@ func (h connectorHealth) checkBinding(ctx context.Context, b integration.Binding
 	if err := json.Unmarshal([]byte(b.ConfigJSON), &config); err != nil {
 		return integration.Health{Detail: "The integration configuration could not be read."}.At(clock.Or(h.now)())
 	}
+	if b.Capability == integration.CapContainerRegistry {
+		return h.integrations.CheckContainerRegistryBinding(ctx, b).At(clock.Or(h.now)())
+	}
+	if b.Capability == integration.CapModel {
+		prior, err := h.integrations.RecordedHealth(ctx, b.Name)
+		if err != nil {
+			return integration.Health{Detail: "The last model reading could not be read."}.At(clock.Or(h.now)())
+		}
+		return h.inference.CheckModel(ctx, b, prior)
+	}
 	if draftTested[b.Capability] {
 		return h.Test(ctx, b.Capability, b.Provider, config)
 	}

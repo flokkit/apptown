@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/flokkit/apptown/internal/apptown/adoption"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/flokkit/apptown/internal/apptown/adoption"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 
 	"github.com/flokkit/apptown/internal/ids"
 
@@ -77,8 +79,13 @@ func (a *Executor) Review(task *workflow.Execution) {
 
 	attempt := a.obs.begin(task.Context(), run.ID, step.ID, "agent/review", run.WorkflowName, run.ProjectID)
 	defer attempt.settle("abandoned")
+	binding := ""
 	finish := func(status workflow.StepState, evidence map[string]any) {
-		attempt.settle(settlementOutcome(status, task.Finish(workflow.EncodeOutcome(status, evidence, nil))))
+		out, err := workflow.EncodeOutcome(status, evidence, nil)
+		if err == nil && binding != "" && (status == workflow.StatusError || status == workflow.StatusFail) {
+			err = a.capacity.Resources.Require(context.WithoutCancel(task.Context()), resources.Binding(binding))
+		}
+		attempt.settle(settlementOutcome(status, task.Finish(out, err)))
 	}
 	if cfgErr != nil {
 		if _, claimErr := task.Claim(); claimErr == nil {
@@ -99,12 +106,12 @@ func (a *Executor) Review(task *workflow.Execution) {
 		}
 		return
 	}
-	binding := models.BindingOfPattern(model)
+	binding = models.BindingOfPattern(model)
 	queuedAt := a.now()
 	releaseSlot, waited, err := a.capacity.Acquire(task.Context(), binding, step.ID)
 	if err != nil {
 		if _, claimErr := task.Claim(); claimErr == nil {
-			finish(workflow.StatusError, map[string]any{"reason": err.Error()})
+			task.Settle(task.ErrorOutcome(err, nil))
 		}
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/flokkit/apptown/internal/database"
 	"github.com/flokkit/apptown/internal/ids"
 
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/clock"
 	"github.com/flokkit/apptown/internal/diskspace"
 )
@@ -259,4 +260,31 @@ func (s DiskSnapshot) DisplayDisks() []DiskObservation {
 		}
 	}
 	return out
+}
+
+// ResourceReading admits recovery only from a current sample of this worker.
+func (o *DiskObserver) ResourceReading(ctx context.Context, identity string) (resources.Reading, error) {
+	if identity != o.disks.WorkerIdentity {
+		return resources.Reading{}, nil
+	}
+	snap, err := o.Snapshot(ctx)
+	if err != nil {
+		return resources.Reading{}, err
+	}
+	var good time.Time
+	for _, d := range snap.Disks {
+		if d.Controller {
+			continue
+		}
+		if !d.Known() {
+			return resources.Reading{}, nil
+		}
+		if d.Reading.Refuses {
+			return resources.Reading{Failed: true, Cause: d.Reading.What + " has too little free disk space"}, nil
+		}
+		if good.IsZero() || d.Reading.ReadAt.Before(good) {
+			good = d.Reading.ReadAt
+		}
+	}
+	return resources.Reading{SuccessfulAt: good}, nil
 }

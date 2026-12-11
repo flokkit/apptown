@@ -40,7 +40,9 @@
 // current integration configuration: an explicit positive concurrency wins;
 // custom endpoints otherwise get one slot and hosted providers eight. A pattern
 // no binding names uses the scheduler's configured default; a capacity that
-// cannot be read refuses the acquisition.
+// cannot be read refuses the acquisition. Current failed binding health returns
+// resources.Blocked before queuing and after taking a slot; the latter releases
+// the slot before returning. Unknown health allows work.
 //
 // Capacity controls concurrent execution, not monetary spending. Waiting is not
 // cancellable or guaranteed FIFO. Resizing creates a new pool without draining

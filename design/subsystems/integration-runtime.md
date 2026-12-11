@@ -17,7 +17,8 @@ settings are empty; a partial configuration fails and names the missing setting.
 An attachment requiring that missing integration makes it a failure.
 
 The integration owner stores version-bound checks in `integration_readings`.
-The durable infrastructure pass admits checks every five minutes and at startup.
+The durable infrastructure pass admits hourly connection checks and checks failed
+bindings every five minutes, as well as checking at startup.
 Integrations, Home and Attention read these records without contacting providers
 or requesting work. A configuration change invalidates the old result, including
 an answer arriving after the change. Results older than fifteen minutes are old;
@@ -126,16 +127,50 @@ a separate operation.
 ## Container registry checks
 
 Container registry collection jobs and Test connection send an authenticated HTTPS
-`GET /v2/` to the configured host, using its username and the stored token
-named by `tokenFrom`. A 200 response passes. A 401 with a Bearer realm checks
-that token service using Basic authentication and the `service` and `account`
-query parameters. Only HTTPS realms on the registry's registrable domain may
-receive credentials. Other domains and unsafe realm addresses remain unknown,
-with a reason saying they were not checked. The token service's 200 passes;
-401 or 403 refuses the credentials. Other responses and unreachable services
-fail with a reason. A registry 401 without a Bearer realm refuses credentials.
-Missing or unreadable credentials fail before a request. The whole check times
-out after ten seconds and does not follow redirects or retry anonymously.
+`GET /v2/`, then start and cancel a blob upload in a repository the binding serves.
+The upload must be accepted and its cancellation must succeed. When no project
+repository exists, uploads are not known: “Create a project so AppTown can test
+registry uploads”. A draft test checks credentials but cannot prove uploads.
+
+Bearer authentication requests `repository:<repo>:pull,push` from the registry's
+token service. Only HTTPS token services on the registry's registrable domain
+receive credentials. Upload cancellation stays on the original registry and in
+that repository's upload path. Unsafe addresses remain unknown; refused requests
+and unreachable services fail with a reason. Checks do not follow redirects or
+retry anonymously, and have a ten-second deadline.
+
+## Model connections and shared failures
+
+Inference records a refused key (HTTP 401) or empty credit (HTTP 402) against the
+binding version and model used by the call. Rate limits remain per-call failures.
+Model work checks current binding health before waiting for capacity and after
+taking a slot. AppTown's buffered calls also check health before contacting the
+provider. Unknown, old and expired health allows new work; a current failed
+reading prevents it.
+
+OpenRouter checks read `/api/v1/key`. A refused key fails the check. A key spending
+limit with no allowance left fails the check; allowance is distinct from account
+credit. No answer, or an answer other than success or a refused key, leaves health
+unknown: it says nothing about the key, and unknown health never holds work back. A model binding can
+optionally name an OpenRouter management credential in `balanceKeyFrom` (a secret
+reference list, as for its other credentials). Its check reads `/api/v1/credits`
+and warns below $5. Without that credential or a successful balance reading,
+credit is not known.
+
+A failed model binding is checked every five minutes with a one-output-token
+request to the model whose call failed. This call runs inside the health check,
+so failed health cannot prevent the probe. When no failed model was recorded,
+the configured default is used; without either, the binding stays failed and asks
+for a default model. Healthy model bindings make no recovery calls. Their ordinary
+checks continue hourly.
+
+Each OpenRouter key reading keeps usage and its time. The increase since the
+previous reading is compared with complete, priced spend recorded for that
+binding during the same period. An excess above both $0.50 and 10% of the increase
+shows “unrecorded spend” on the binding. Incomplete or unpriced spend makes the
+comparison not known. A new binding version or credential starts a baseline;
+failed checks retain the baseline. This comparison is a reading, not a gate or
+an Attention item. Low account credit has one warning item.
 
 ## AI models keys
 

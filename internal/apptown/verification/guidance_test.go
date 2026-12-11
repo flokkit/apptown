@@ -334,7 +334,7 @@ func TestLLMCheckCannotAssessWithoutModel(t *testing.T) {
 	checks := []conformance.DeclaredCheck{
 		{Block: "style", Version: 1, Check: conformance.CheckDeclaration{AppliesTo: []string{"repository"}, Name: "tone", Evaluator: "llm", Rubric: "kind wording"}},
 	}
-	results, findings, meta := a.runLLMChecklist(context.Background(), source, checks, checked{Src: t.TempDir()})
+	results, findings, meta, _ := a.runLLMChecklist(context.Background(), source, checks, checked{Src: t.TempDir()})
 	if len(results) != 1 || results[0].Verdict != workflow.VerdictCannotAssess {
 		t.Fatalf("llm check should be skipped without a model: %+v", results)
 	}

@@ -16,6 +16,8 @@ import (
 
 	piharness "github.com/flokkit/apptown/internal/apptown/agentharness/pi"
 
+	models "github.com/flokkit/apptown/internal/apptown/model"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
 )
 
@@ -184,6 +186,9 @@ func (a *Executor) recordAgentOutcome(ctx context.Context, r agentRecord) (workf
 		}
 	}
 	outcome, encodeErr := workflow.EncodeOutcome(status, evidence, map[string]any{"model": r.pi.Model, "provider": r.pi.Provider})
+	if encodeErr == nil && (status == workflow.StatusError || status == workflow.StatusFail) {
+		encodeErr = a.capacity.Resources.Require(ctx, resources.Binding(models.BindingOfPattern(r.selectedModel)))
+	}
 	if evidence.PublicationNotForward {
 		outcome.Rework.Key = "publication-not-forward"
 		outcome.Rework.Limit = 1

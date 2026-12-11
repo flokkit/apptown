@@ -110,10 +110,13 @@ func (s *Service) Feedback(ctx context.Context, projectID ids.ID) (url, key stri
 }
 
 type Registry struct {
-	Host     string // registry.example.com
-	Repo     string // registry.example.com/group/project
-	Username string
-	Token    string
+	BindingID      ids.ID
+	BindingName    string
+	BindingVersion int
+	Host           string // registry.example.com
+	Repo           string // registry.example.com/group/project
+	Username       string
+	Token          string
 }
 
 // Registry derives the project's repository from the instance hub. Eval copies

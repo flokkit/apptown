@@ -6,7 +6,8 @@
 // 1 GiB and at most 20 GiB), and a filesystem that could not be read is refused too, with
 // the reason. Work admitted above the floor can still fill the disk (two
 // admissions at once, an image larger than it looked); what fails then fails
-// as it always did. Low is a warning only: twice the refusal floor.
+// as it always did. Low is a warning only: the greater of twice the refusal
+// floor and a fifth of the disk, capped at 100 GiB.
 package diskspace
 
 import (
@@ -38,8 +39,8 @@ const maxFloor = 20 << 30
 // twentieth of the filesystem, but at least MinFloor and at most MaxFloor.
 func (s Space) Floor() int64 { return max(minFloor, min(maxFloor, s.TotalBytes/20)) }
 
-// Warning is the free space below which a warning is shown: twice the refusal floor.
-func (s Space) Warning() int64 { return 2 * s.Floor() }
+// Warning is advisory headroom: a fifth of the disk or twice its floor, capped at 100 GiB.
+func (s Space) Warning() int64 { return min(100<<30, max(2*s.Floor(), s.TotalBytes/5)) }
 
 // Low reports advisory pressure. It does not change admission.
 func (s Space) Low() bool { return s.FreeBytes < s.Warning() }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/flokkit/apptown/internal/apptown/deployment"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/tasks"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
 	"github.com/flokkit/apptown/internal/deploy"
@@ -139,7 +140,7 @@ func (a *shipping) buildRelease(task *workflow.Execution, in releaseTarget, fini
 	limits.WallClock = releaseBuildWallClock
 	operation := fmt.Sprintf("step-%d-attempt-%d-release-build", step.ID, step.OwnedAttempt())
 	if err := admitTask(task.Context(), task, runner.Driver, operation, a.db, a.capacity, a.now); err != nil {
-		finishError(err.Error())
+		finishBuildError(task, err, finish)
 		return nil, false
 	}
 	now := runner.now()
@@ -207,12 +208,11 @@ func (a *shipping) buildRelease(task *workflow.Execution, in releaseTarget, fini
 // publishBuilt publishes what the worker built; a failed publication or
 // commit errors the step, before any target effect.
 func (a *shipping) publishBuilt(task *workflow.Execution, in deployment.ReleasePublication, finish func(workflow.StepState, any)) (*deployment.ReleaseBundle, bool) {
-	finishError := func(reason string) { finish(workflow.StatusError, map[string]any{"reason": reason}) }
 	bundle, err := a.publishRelease(task, func(ctx context.Context) (*deployment.ReleaseBundle, error) {
 		return a.deployment.PublishRelease(ctx, in)
 	})
 	if err != nil {
-		finishError(err.Error())
+		finishBuildError(task, err, finish)
 		return nil, false
 	}
 	return bundle, true
@@ -340,4 +340,15 @@ func outputTail(out []byte) string {
 		out = out[len(out)-keep:]
 	}
 	return strings.ToValidUTF8(string(out), "")
+}
+
+// Preserve a resource block through the build adapter; ordinary errors retain
+// the release's existing failure settlement.
+func finishBuildError(task *workflow.Execution, err error, finish func(workflow.StepState, any)) {
+	var blocked *resources.Blocked
+	if errors.As(err, &blocked) {
+		task.Settle(task.ErrorOutcome(err, nil))
+		return
+	}
+	finish(workflow.StatusError, map[string]any{"reason": err.Error()})
 }

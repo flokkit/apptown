@@ -52,11 +52,11 @@ func TestNewWorkIsRefusedBelowTheFloorAndWhenUnread(t *testing.T) {
 		{"a large disk with 20 GiB free, under 5%", Space{TotalBytes: 4096 * gib, FreeBytes: 20 * gib}, false, true},
 		{"a large disk below 20 GiB, though over 1 GiB", Space{TotalBytes: 4096 * gib, FreeBytes: 20*gib - 1}, true, true},
 		{"a disk between 5% and 10%", Space{TotalBytes: 100 * gib, FreeBytes: 7 * gib}, false, true},
-		{"large disk with 40 GiB free", Space{TotalBytes: 4096 * gib, FreeBytes: 40 * gib}, false, false},
+		{"large disk with 40 GiB free", Space{TotalBytes: 4096 * gib, FreeBytes: 40 * gib}, false, true},
 		{"large disk below 40 GiB", Space{TotalBytes: 4096 * gib, FreeBytes: 40*gib - 1}, false, true},
 		{"large disk at three percent free", Space{TotalBytes: 4096 * gib, FreeBytes: 123 * gib}, false, false},
-		{"mid-size disk at warning threshold", Space{TotalBytes: 200 * gib, FreeBytes: 20 * gib}, false, false},
-		{"mid-size disk below warning threshold", Space{TotalBytes: 200 * gib, FreeBytes: 20*gib - 1}, false, true},
+		{"mid-size disk at warning threshold", Space{TotalBytes: 200 * gib, FreeBytes: 40 * gib}, false, false},
+		{"mid-size disk below warning threshold", Space{TotalBytes: 200 * gib, FreeBytes: 40*gib - 1}, false, true},
 		{"huge healthy disk without arithmetic overflow", Space{TotalBytes: math.MaxInt64, FreeBytes: math.MaxInt64}, false, false},
 	} {
 		err := Admit("the disk", c.s, nil)
@@ -116,9 +116,26 @@ func TestFilesystemIdentityAndWarningRule(t *testing.T) {
 			t.Fatalf("reading identity: %+v", r)
 		}
 	}
-	for _, c := range []struct{ total, warning int64 }{{5 << 30, 2 << 30}, {20 << 30, 2 << 30}, {494 * (1 << 30) / 10, 2 * (494 * (1 << 30) / 10 / 20)}, {1573 * (1 << 30) / 10, 2 * (1573 * (1 << 30) / 10 / 20)}, {719000000000, 40 << 30}, {36 * (1 << 40) / 10, 40 << 30}} {
+	for _, c := range []struct{ total, warning int64 }{{5 << 30, 2 << 30}, {20 << 30, 4 << 30}, {494 * (1 << 30) / 10, 494 * (1 << 30) / 10 / 5}, {1573 * (1 << 30) / 10, 1573 * (1 << 30) / 10 / 5}, {719000000000, 100 << 30}, {36 * (1 << 40) / 10, 100 << 30}} {
 		if got := (Space{TotalBytes: c.total}).Warning(); got != c.warning {
 			t.Errorf("%d bytes: warning %d, want %d", c.total, got, c.warning)
 		}
+	}
+}
+
+// Warning must precede admission pressure on ordinary worker disks.
+func TestWarningAtNineteenPercentFree(t *testing.T) {
+	t.Parallel()
+	s := Space{TotalBytes: 50_000_000_000, FreeBytes: 9_500_000_000}
+	if !s.Low() || s.Refuses() {
+		t.Fatalf("19%% free: warning=%v refuses=%v", s.Low(), s.Refuses())
+	}
+	s.FreeBytes = s.Warning()
+	if s.Low() {
+		t.Fatal("equality must not warn")
+	}
+	s.TotalBytes = 10 << 40
+	if s.Warning() != 100<<30 {
+		t.Fatal("warning must be capped")
 	}
 }

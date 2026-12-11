@@ -62,7 +62,7 @@ func Publish(ctx context.Context, l Layout, to Repository, tag, platform string)
 		return Image{}, bad // whatever the transfer made of it
 	}
 	if err != nil {
-		return Image{}, classify("publishing "+ref.String(), err, nil)
+		return Image{}, classify("publishing "+ref.String(), writeFailure(to.Name, err), nil)
 	}
 	return confirmAs(ctx, to, img.descriptor)
 }

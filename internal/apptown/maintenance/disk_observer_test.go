@@ -340,3 +340,43 @@ func TestDiskMergeRetainsEmptyPathFailureAndReplacesSuccessfulPath(t *testing.T)
 		t.Fatalf("new filesystem retained old id: %+v", rows)
 	}
 }
+
+func TestAnAdmittingWorkerSampleProvesRecoveryWithoutAFailedSample(t *testing.T) {
+	t.Parallel()
+	now := time.Now().Truncate(time.Second)
+	worker := &observedWorker{readings: []diskspace.Reading{{What: "worker state", ReadAt: now, FreeBytes: 20 << 30, TotalBytes: 100 << 30}}}
+	observer := NewDiskObserver(databaseSuite.New(t), Disks{DataDir: t.TempDir(), Worker: worker, WorkerIdentity: "worker", Now: func() time.Time { return now }}, func() time.Time { return now })
+	if err := observer.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Admission refuses between samples, then the worker frees space before
+	// the next sample. The observer never saw a full disk.
+	blockedAt := now.Add(time.Second)
+	now = now.Add(2 * time.Second)
+	worker.readings[0].ReadAt = now
+	if err := observer.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	reading, err := observer.ResourceReading(t.Context(), "worker")
+	if err != nil || reading.Failed || !reading.SuccessfulAt.After(blockedAt) {
+		t.Fatalf("admitting sample: %+v %v", reading, err)
+	}
+	wrong, err := observer.ResourceReading(t.Context(), "other-worker")
+	if err != nil || !wrong.SuccessfulAt.IsZero() {
+		t.Fatalf("another worker proved recovery: %+v %v", wrong, err)
+	}
+	now = now.Add(time.Second)
+	worker.err = errors.New("worker disk could not be read")
+	if err := observer.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	reading, err = observer.ResourceReading(t.Context(), "worker")
+	if err != nil || !reading.SuccessfulAt.IsZero() {
+		t.Fatalf("a failed observation reused its last good sample: %+v %v", reading, err)
+	}
+	now = now.Add(16 * time.Minute)
+	reading, err = observer.ResourceReading(t.Context(), "worker")
+	if err != nil || reading.Failed || !reading.SuccessfulAt.IsZero() {
+		t.Fatalf("old sample proved recovery: %+v %v", reading, err)
+	}
+}

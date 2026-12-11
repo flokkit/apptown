@@ -813,7 +813,7 @@ func (q *Queries) RetireConnector(ctx context.Context, arg RetireConnectorParams
 	return i, err
 }
 
-const saveBindingHealth = `-- name: SaveBindingHealth :exec
+const saveBindingHealth = `-- name: SaveBindingHealth :execrows
 INSERT INTO integration_readings (id, version, payload)
 SELECT i.id, i.version, $1 FROM integrations i WHERE i.id=$2 AND i.version=$3
 ON CONFLICT(id) DO UPDATE SET version=excluded.version,
@@ -832,9 +832,12 @@ type SaveBindingHealthParams struct {
 
 // A concurrent connection probe cannot clear a deletion refusal. Saving new
 // settings changes the version and permits cleanup to try again.
-func (q *Queries) SaveBindingHealth(ctx context.Context, arg SaveBindingHealthParams) error {
-	_, err := q.db.ExecContext(ctx, saveBindingHealth, arg.Payload, arg.ID, arg.Version)
-	return err
+func (q *Queries) SaveBindingHealth(ctx context.Context, arg SaveBindingHealthParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, saveBindingHealth, arg.Payload, arg.ID, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const saveServiceKind = `-- name: SaveServiceKind :one

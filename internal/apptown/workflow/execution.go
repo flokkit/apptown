@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/ids"
 
 	"github.com/flokkit/apptown/internal/apptown/workflow/internal/workflowsql"
@@ -161,6 +162,23 @@ func (e *Execution) Current() error {
 // after its artifacts and external observations have been published.
 func (e *Execution) Finish(outcome StepOutcome, encodingError error) error {
 	err := encodingError
+	var blocked *resources.Blocked
+	if errors.As(err, &blocked) {
+		var evidence map[string]any
+		err = nil
+		if len(outcome.Evidence) > 0 {
+			err = json.Unmarshal(outcome.Evidence, &evidence)
+		}
+		if err == nil {
+			if evidence == nil {
+				evidence = map[string]any{}
+			}
+			evidence["blockedOn"] = blocked
+			outcome.Evidence, err = json.Marshal(evidence)
+			outcome.Status = StatusError
+			outcome.Rework = boundedRework{}
+		}
+	}
 	if err == nil {
 		err = e.fenced(func(ctx context.Context) error { return e.service.finishAttempt(ctx, e.claim, outcome) })
 	}
@@ -169,7 +187,7 @@ func (e *Execution) Finish(outcome StepOutcome, encodingError error) error {
 		return err
 	}
 	e.finished = true
-	if outcome.Status == StatusError {
+	if outcome.Status == StatusError && blocked == nil {
 		var evidence struct {
 			Reason string `json:"reason"`
 		}
@@ -307,6 +325,12 @@ func (s *Service) finishAttempt(ctx context.Context, claim *Step, outcome StepOu
 		return fmt.Errorf("recording where the step ran: %w", err)
 	}
 	outcome.Evidence = s.masked(ctx, evidence)
+	var blocked struct {
+		BlockedOn *resources.Blocked `json:"blockedOn"`
+	}
+	if err := json.Unmarshal(outcome.Evidence, &blocked); err == nil && blocked.BlockedOn != nil {
+		return s.stepAttempts.finish(ctx, claim, outcome)
+	}
 	if outcome.Status != StatusFail && outcome.Status != StatusError && outcome.Status != StatusNeedsHuman && outcome.Rework.Key == "" {
 		return s.stepAttempts.finish(ctx, claim, outcome)
 	}

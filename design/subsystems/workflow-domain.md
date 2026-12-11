@@ -251,3 +251,29 @@ Storage tests retain independent SQL assertions where representation matters.
 - [internal/apptown/workflow/change_create_run_test.go](../../internal/apptown/workflow/change_create_run_test.go)
 - [internal/apptown/workflow/retry_transactions_test.go](../../internal/apptown/workflow/retry_transactions_test.go)
 
+
+## Waiting on shared resources
+
+A settled attempt can record `blockedOn` in its evidence: the model binding,
+registry binding or worker disk that stopped it, and that resource's cause.
+Its change says “waiting” and does not ask for a person to retry every step.
+Binding failures have one Attention item for correcting the shared cause.
+A registry binding is marked failed when the destination answers an upload or
+manifest write with a server error, refused credentials or a rate limit. An answer
+about that one upload (an invalid manifest, a missing blob, an oversized layer)
+fails the step as before: it would fail again on every retry.
+
+Workflow execution revisits blocked steps every five minutes and after successful
+binding checks or disk readings. A successful reading after the block, for the
+binding's current version or the same worker, makes an open run's current-stage
+step eligible for the ordinary guarded retry. Unknown health never proves
+recovery. Restart, edited settings and a missed notification require no separate
+outage lifecycle. Running siblings defer the retry to a later pass; abandoned
+and completed runs are excluded, and a person's retry or override wins a raced
+attempt.
+
+Retry starts a new attempt with its full budget. Existing agent session,
+collection and kept-candidate rules apply. A blocked build rebuilds and publishes
+again; the rule for interrupted publication is unchanged. If the resource already
+recovered before a failing attempt settles, that attempt fails normally and needs
+a person's retry.

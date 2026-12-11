@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/flokkit/apptown/internal/apptown/integration/internal/integrationsql"
 	"github.com/flokkit/apptown/internal/apptown/jobs"
+	"github.com/flokkit/apptown/internal/apptown/resources"
+	"github.com/flokkit/apptown/internal/ids"
 )
 
 const HealthObservationJob = "integration-health"
@@ -72,6 +75,12 @@ func (s *Service) saveHealth(ctx context.Context, b Binding, h Health) error {
 			return err
 		}
 	}
+	if h.ProviderUsage == nil {
+		h.ProviderUsage = prior.ProviderUsage
+	}
+	if h.StateLabel == HealthFailed && h.FailedModel == "" {
+		h.FailedModel = prior.FailedModel
+	}
 	if h.StateLabel == HealthPassed {
 		good := h
 		good.LastGood = nil
@@ -86,7 +95,16 @@ func (s *Service) saveHealth(ctx context.Context, b Binding, h Health) error {
 	if err != nil {
 		return err
 	}
-	return integrationsql.New(s.Bindings.db.SQL()).SaveBindingHealth(ctx, integrationsql.SaveBindingHealthParams{ID: b.ID, Version: int64(b.Version), Payload: raw})
+	n, err := integrationsql.New(s.Bindings.db.SQL()).SaveBindingHealth(ctx, integrationsql.SaveBindingHealthParams{ID: b.ID, Version: int64(b.Version), Payload: raw})
+	if err == nil && n > 0 && h.StateLabel == HealthPassed && s.recovered != nil {
+		// The reading is recorded; resuming waiting work is a prompt, not part of
+		// it. A failed prompt must not make the check or Test connection fail.
+		// The five-minute pass reconsiders the same blocked steps.
+		if notifyErr := s.recovered(ctx); notifyErr != nil {
+			log.Printf("integration %s: resuming waiting work after a passing check: %v", b.Name, notifyErr)
+		}
+	}
+	return err
 }
 
 // RecordedHealth is the sole reading used by the integration list and Attention.
@@ -172,4 +190,42 @@ func (s *Service) RunHealthObservation(ctx context.Context, key string, checker 
 		return nil
 	}
 	return s.observeHealth(ctx, name, checker)
+}
+
+// MarkFailed records the settings and model actually used by a refused operation.
+// A later configuration version cannot inherit this failure.
+func (s *Service) MarkFailed(ctx context.Context, id ids.ID, version int, cause, model string) error {
+	b, err := s.Bindings.ByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	b.Version = version
+	h := Health{Detail: cause, FailedModel: model}.At(s.now())
+	return s.saveHealth(ctx, *b, h)
+}
+
+// ResourceReading supplies the shared gate from the same health used by Attention.
+func (s *Service) ResourceReading(ctx context.Context, name string) (resources.Reading, error) {
+	h, err := s.RecordedHealth(ctx, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return resources.Reading{}, nil
+	}
+	if err != nil {
+		return resources.Reading{}, err
+	}
+	if h.Stale || h.Expired {
+		return resources.Reading{}, nil
+	}
+	if h.StateLabel == HealthFailed {
+		b, err := s.Bindings.ByName(ctx, name)
+		if err != nil {
+			return resources.Reading{}, err
+		}
+		return resources.Reading{Failed: true, Cause: h.Detail, Title: b.DisplayLabel}, nil
+	}
+	if h.StateLabel == HealthPassed {
+		at, err := time.Parse(time.RFC3339Nano, h.CheckedAt)
+		return resources.Reading{SuccessfulAt: at}, err
+	}
+	return resources.Reading{}, nil
 }

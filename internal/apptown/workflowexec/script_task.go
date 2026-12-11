@@ -27,6 +27,7 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/agentenv"
 	"github.com/flokkit/apptown/internal/apptown/model"
 	"github.com/flokkit/apptown/internal/apptown/repositoryedit"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/tasks"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
 	"github.com/flokkit/apptown/internal/clock"
@@ -696,7 +697,7 @@ func (a *commands) runScriptTask(task *workflow.Execution, step *workflow.Step, 
 	}
 	if a.tasks.Remote != nil {
 		if err := admitTask(task.Context(), task, a.tasks.Driver, taskOperation(step), a.db, a.capacity, a.now); err != nil {
-			a.finish(task, workflow.StatusError, err.Error())
+			task.Settle(task.ErrorOutcome(err, nil))
 			return
 		}
 	}
@@ -1424,6 +1425,14 @@ func (r *TaskRunner) refuse(task *workflow.Execution, attempt tasks.Attempt, cau
 		return
 	}
 	attempt.Observed, attempt.Detail = tasks.Refused, cause.Error()
+	if blocked, ok := resourceFailure(cause, r.capacity).(*resources.Blocked); ok {
+		if err := r.settleRepeatedly(task, func() error { return task.Finish(task.ErrorOutcome(blocked, nil)) }); err != nil && !errors.Is(err, workflow.ErrStepAttemptLost) {
+			log.Printf("task %s: recording disk block: %v", attempt.Operation, err)
+			return
+		}
+		r.settleNothingHeld(task.Context(), attempt, attempt.Detail)
+		return
+	}
 	r.settleRefused(task.Context(), task, attempt)
 }
 

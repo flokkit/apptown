@@ -116,6 +116,9 @@ func (e *evaluator) judgeChecks(ctx context.Context, call modelcall.Call, items 
 		} else {
 			r = e.agent.JudgeCheck(ctx, it, call, diff)
 		}
+		if r.Blocked != nil {
+			return by, meta, r.Blocked
+		}
 		receipt := resultOf(check.Judgement(it, r.Verdict, r.assessed(), check.Gate))
 		receipt.AgentEvidence = &r.Evidence
 		finish(receipt)

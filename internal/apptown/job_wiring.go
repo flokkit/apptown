@@ -64,6 +64,7 @@ func apptownJobKinds(a *App) map[string]jobs.Kind {
 	backup := databaseBackup{db: a.DB, dump: databaseDump{DB: a.DB, Place: &a.dumps, Tools: a.cfg.stock.Tools, DataDir: a.cfg.dataDir}, dataDir: a.cfg.dataDir, enabled: a.cfg.usingBuiltinDB, now: a.cfg.clock.Now}
 	fleet := fleetReviewsFor(a)
 	disks := a.diskObserver
+	recovery := resourceRecoveryFor(a)
 	workers := a.workerObserver
 	integrationService, connectionHealth := a.Integrations, connectorHealthFor(a)
 	work, previews := a.Work, a.Preview
@@ -130,7 +131,10 @@ func apptownJobKinds(a *App) map[string]jobs.Kind {
 			return nil, workers.Run(ctx, key)
 		}, Timeout: 15 * time.Second},
 		diskObservationJob: {Run: func(ctx context.Context, _ string, _ map[string]any) (map[string]any, error) {
-			return nil, disks.Run(ctx)
+			if err := disks.Run(ctx); err != nil {
+				return nil, err
+			}
+			return nil, recovery.Resume(ctx)
 		}, Timeout: 30 * time.Second},
 		"rebuild": {Run: jobErrors(deployments.Rebuild), Timeout: 20 * time.Minute},
 		// After AppTown was restored, its App Platform and Portainer

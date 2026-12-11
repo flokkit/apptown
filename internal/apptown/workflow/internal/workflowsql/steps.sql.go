@@ -225,6 +225,51 @@ func (q *Queries) AttemptSessionStarted(ctx context.Context, arg AttemptSessionS
 	return exists, err
 }
 
+const blockedSteps = `-- name: BlockedSteps :many
+SELECT s.attempt, s.id, s.run_id, s.stage, s.name, s.type, s.config_json, s.status, s.evidence_json, s.override_by, s.override_by_principal, s.override_by_via, s.override_reason, s.started_at, s.finished_at FROM steps s JOIN runs r ON r.id=s.run_id
+WHERE r.status='running' AND s.stage=r.current_stage AND s.status='error'
+AND s.evidence_json->'blockedOn' IS NOT NULL ORDER BY s.id
+`
+
+func (q *Queries) BlockedSteps(ctx context.Context) ([]Step, error) {
+	rows, err := q.db.QueryContext(ctx, blockedSteps)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Step
+	for rows.Next() {
+		var i Step
+		if err := rows.Scan(
+			&i.Attempt,
+			&i.ID,
+			&i.RunID,
+			&i.Stage,
+			&i.Name,
+			&i.Type,
+			&i.ConfigJson,
+			&i.Status,
+			&i.EvidenceJson,
+			&i.OverrideBy,
+			&i.OverrideByPrincipal,
+			&i.OverrideByVia,
+			&i.OverrideReason,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const completedParent = `-- name: CompletedParent :one
 SELECT r.id, r.project_id, r.number, r.workflow_name, r.workflow_version, r.kind, r.status, r.current_stage, r.definition_json, r.change_id, r.workflow_origin, r.parent_run_id, r.parent_step_id, r.parent_step_attempt, r.inputs_json, r.retry_revision, r.base_sha, r.created_at, r.updated_at, r.adoption_id, r.landing_authority, r.landing_authority_principal, r.landing_authority_via, r.source_commit, r.rebuild_release_id, r.rebuild_from, EXISTS (
   SELECT 1 FROM steps s JOIN runs child ON child.id=$1

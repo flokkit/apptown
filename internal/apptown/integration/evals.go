@@ -90,7 +90,7 @@ func (s *Service) hubRegistry(ctx context.Context, projectID ids.ID) (*Registry,
 	if host == "" {
 		return nil, fmt.Errorf("the container-registry connector %s names no url", connector.Name)
 	}
-	info := &Registry{Host: host, Repo: strings.Join(slices.DeleteFunc([]string{strings.TrimSuffix(host, "/"), strings.Trim(group, "/"), p.Slug}, func(s string) bool { return s == "" }), "/")}
+	info := &Registry{BindingID: connector.ID, BindingName: connector.Name, BindingVersion: connector.Version, Host: host, Repo: strings.Join(slices.DeleteFunc([]string{strings.TrimSuffix(host, "/"), strings.Trim(group, "/"), p.Slug}, func(s string) bool { return s == "" }), "/")}
 	if info.Host, err = registryDestination(info.Repo, host); err != nil {
 		return nil, err
 	}

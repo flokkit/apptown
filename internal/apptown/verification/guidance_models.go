@@ -18,10 +18,10 @@ import (
 // Tree checks see the checkout; transition checks also receive the exact diff.
 // AI findings are recorded without gating. An unavailable agent or model is
 // cannot-assess with its reason, never a passing verdict.
-func (a *Guidance) runLLMChecklist(ctx context.Context, source workflow.Source, checks []conformance.DeclaredCheck, at checked) (results Results, findings []conformance.Finding, meta map[string]any) {
+func (a *Guidance) runLLMChecklist(ctx context.Context, source workflow.Source, checks []conformance.DeclaredCheck, at checked) (results Results, findings []conformance.Finding, meta map[string]any, failure error) {
 	items := append(check.TreeItems(declaredAll(checks)), check.DiffItems(declaredAll(checks), "")...)
 	if len(items) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	// An unavailable check is AppTown's inability to execute, not a fault
 	// in the candidate. Preserve that distinction for carried acceptance.
@@ -51,7 +51,7 @@ func (a *Guidance) runLLMChecklist(ctx context.Context, source workflow.Source, 
 		diff, err = workflowDiffText(ctx, a.dataDir, source, at)
 		if err != nil {
 			skipAll("reading work diff: " + err.Error())
-			return results, nil, nil
+			return results, nil, nil, nil
 		}
 		if strings.TrimSpace(diff) == "" {
 			// Nothing to judge a transition on; tree items still have their files.
@@ -65,7 +65,7 @@ func (a *Guidance) runLLMChecklist(ctx context.Context, source workflow.Source, 
 			}
 			items = keep
 			if len(items) == 0 {
-				return results, nil, nil
+				return results, nil, nil, nil
 			}
 		}
 	}
@@ -89,7 +89,7 @@ func (a *Guidance) runLLMChecklist(ctx context.Context, source workflow.Source, 
 	}
 	if err != nil {
 		skipAll(err.Error())
-		return results, nil, meta
+		return results, nil, meta, err
 	}
 	for i, it := range items {
 		v, answered := byItem[i+1]
@@ -116,7 +116,7 @@ func (a *Guidance) runLLMChecklist(ctx context.Context, source workflow.Source, 
 		findings = append(findings, conformance.WrapFindings(ev.Findings)...)
 		results = append(results, res)
 	}
-	return results, findings, meta
+	return results, findings, meta, nil
 }
 
 // llmBaseline judges on the change's base tree the tree-scoped rubrics the

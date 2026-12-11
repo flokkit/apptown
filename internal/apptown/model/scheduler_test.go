@@ -2,6 +2,8 @@ package model
 
 import (
 	"context"
+	"errors"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -232,4 +234,48 @@ func mustAcquire(t *testing.T, s *Scheduler, ctx context.Context, binding string
 		return func() {}, false
 	}
 	return release, waited
+}
+
+// Both sides of the queue must consult current health, without leaking capacity.
+func TestFailedBindingsNeverAcquireCapacity(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := &bindingHealth{}
+		s := NewScheduler(nil, 1)
+		s.Resources = &resources.Service{Bindings: h}
+		release, _, err := s.Acquire(t.Context(), "paid", idstest.N(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			rel, _, err := s.Acquire(t.Context(), "paid", idstest.N(2))
+			if rel != nil {
+				rel()
+			}
+			done <- err
+		}()
+		synctest.Wait()
+		h.failed.Store(true)
+		release()
+		var blocked *resources.Blocked
+		if err := <-done; !errors.As(err, &blocked) || blocked.Resource != resources.Binding("paid") {
+			t.Fatalf("queued call: %v", err)
+		}
+		if rel, _, err := s.Acquire(t.Context(), "paid", idstest.N(3)); !errors.As(err, &blocked) || rel != nil {
+			t.Fatalf("failed binding: %v", err)
+		}
+		h.failed.Store(false)
+		rel, _, err := s.Acquire(t.Context(), "paid", idstest.N(4))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel()
+	})
+}
+
+type bindingHealth struct{ failed atomic.Bool }
+
+func (h *bindingHealth) ResourceReading(context.Context, string) (resources.Reading, error) {
+	return resources.Reading{Failed: h.failed.Load(), Cause: "out of credit"}, nil
 }

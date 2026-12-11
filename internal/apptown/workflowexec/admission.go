@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/flokkit/apptown/internal/apptown/resources"
+
 	"github.com/flokkit/apptown/internal/apptown/model"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
 	"github.com/flokkit/apptown/internal/database"
@@ -25,7 +27,7 @@ func admitTask(ctx context.Context, task *workflow.Execution, driver execution.T
 		}
 		ahead, admitted, err := driver.Admit(ctx, key)
 		if err != nil {
-			return err
+			return resourceFailure(err, capacity)
 		}
 		if admitted {
 			if waited || now().After(started) {
@@ -39,4 +41,12 @@ func admitTask(ctx context.Context, task *workflow.Execution, driver execution.T
 			clear = capacity.SetWaiting(task.Step().ID, "worker", ahead)
 		}
 	}
+}
+
+func resourceFailure(err error, capacity *model.Scheduler) error {
+	var reader *resources.Service
+	if capacity != nil {
+		reader = capacity.Resources
+	}
+	return reader.WorkerFailure(err)
 }
