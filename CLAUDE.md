@@ -59,10 +59,10 @@ language over a new configuration switch or special case for every application.
 
 ## Principles that decide design questions
 
-- **Witness, do not assert.** Bind checks, approvals and deployment facts to the
-  exact work they support. Gates read evidence, not intentions. Errors, missing
-  evidence and inability to assess are not success. A passing check, an exception
-  and an approval remain different facts; never fake a receipt for a demonstration.
+- **Gates read records, not claims.** A check, approval or deployment fact counts
+  only when it is recorded against the exact work it covers. Errors, missing
+  records and "could not tell" are not success. A passing check, an exception and
+  an approval are different facts; never fake a record for a demonstration.
 - **Preserve attribution.** An institution or role may answer for a decision, but
   the forensic record retains the exact actor, authority, meaning and evidence.
   Make authority and consequential acts legible through authorized views without
