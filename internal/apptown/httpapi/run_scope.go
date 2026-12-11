@@ -31,11 +31,8 @@ func (h RunScope) Check(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonCommand(w, r, jsonBody{limit: 4 << 10}, func(in RunScopeRequest) {
-		out, err := h.Scope.Scope(r.Context(), id, in.Commit)
-		if err != nil {
-			WriteFault(w, err)
-			return
-		}
-		WriteJSON(w, 200, out)
+		streamChangeCheck(w, r, func(ctx context.Context, report func(string)) (workflowexec.ScopeResult, error) {
+			return h.Scope.Scope(workflowexec.WithScopeProgress(ctx, report), id, in.Commit)
+		})
 	})
 }

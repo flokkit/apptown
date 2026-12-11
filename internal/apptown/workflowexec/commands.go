@@ -21,24 +21,25 @@ const TestsKind = "tests"
 // commands executes script and test steps. It shares Workflow's execution
 // contract with agent work but requires no model, identity or harness service.
 type commands struct {
-	capacity  *model.Scheduler
-	images    imagelines.Resolver
-	judge     updateJudge
-	majors    majorDecider
-	bounds    updateBounds
-	fixes     fixDeclarations
-	db        *database.DB
-	cfg       CommandConfig
-	runner    execution.Runner
-	progress  *progress.Feeds
-	publisher repositoryedit.Publisher
-	branches  *scm.Branches
-	tasks     *TaskRunner
-	panics    interface{ Panic(string, any, []byte) }
-	docker    *docker.Scope
-	checks    CompileCheck
-	catalog   *dependency.Catalog
-	clock     func() time.Time // AppTown's clock; nil is the real one
+	scopeLimit time.Duration // feedback budget; zero is 60 seconds
+	capacity   *model.Scheduler
+	images     imagelines.Resolver
+	judge      updateJudge
+	majors     majorDecider
+	bounds     updateBounds
+	fixes      fixDeclarations
+	db         *database.DB
+	cfg        CommandConfig
+	runner     execution.Runner
+	progress   *progress.Feeds
+	publisher  repositoryedit.Publisher
+	branches   *scm.Branches
+	tasks      *TaskRunner
+	panics     interface{ Panic(string, any, []byte) }
+	docker     *docker.Scope
+	checks     CompileCheck
+	catalog    *dependency.Catalog
+	clock      func() time.Time // AppTown's clock; nil is the real one
 }
 
 // now reads AppTown's clock.

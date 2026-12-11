@@ -204,6 +204,7 @@ func (a *commands) prepareScope(ctx context.Context, run *workflow.Run, repo, co
 	if a.bounds == nil {
 		return p, fmt.Errorf("update bounds are unavailable")
 	}
+	scopePhase(ctx, "run settings")
 	choices, err := a.bounds.UpdateChoicesForRun(ctx, run.ID)
 	if err != nil {
 		return p, err
@@ -214,12 +215,13 @@ func (a *commands) prepareScope(ctx context.Context, run *workflow.Run, repo, co
 	}
 
 	p.Choices, p.Targets = choices, targets
-	p.Brief = scopeBrief(choices, targets)
 	bound := choices.Dependencies
 	if bound == "" || bound == "off" {
 		p.Early = &scopeJudgement{Status: workflow.StatusNotApplicable, Reason: "no eligible update rule"}
 		return p, nil
 	}
+	p.Brief = scopeBrief(choices, targets)
+	scopePhase(ctx, "committed dependency inputs")
 	source, err := workflow.ReadSourceIn(ctx, a.db, workflow.RunRef{ID: run.ID, ProjectID: run.ProjectID})
 	if err != nil {
 		return p, err
@@ -290,6 +292,7 @@ func (a *commands) judgeScope(ctx context.Context, run *workflow.Run, name, rubr
 	defer func() { j.Receipt, j.Readings, j.Majors = receipt, readings, majors }()
 	var imageLines []verification.MajorMove
 	images := a.majors.Images(verification.ImageUpdates{Resolver: a.images, Scope: verification.UpdateScope(bound), Security: len(targets) > 0, ToolchainPatches: choices.ToolchainPatches, Readings: &readings, Lines: &imageLines})
+	scopePhase(ctx, "base image updates")
 	err = verification.CompareUpdateInputs(ctx, inputs[0], inputs[1], choices.BaseImages, images)
 	majors = append(majors, imageLines...)
 	if err != nil {
@@ -301,6 +304,7 @@ func (a *commands) judgeScope(ctx context.Context, run *workflow.Run, name, rubr
 		}
 		return j, nil
 	}
+	scopePhase(ctx, "dependency release lines")
 	decided, err := a.majors.Check(ctx, run.ProjectID, direct[0], direct[1], aggressive)
 	if err != nil {
 		return j, err
@@ -325,7 +329,10 @@ func (a *commands) judgeScope(ctx context.Context, run *workflow.Run, name, rubr
 	if strings.TrimSpace(rubric) == "" {
 		return j, fmt.Errorf("routine needs a dependency update rubric")
 	}
-	facts := p.Brief
+	facts := p.Brief + "\nAppTown has checked the direct dependency release lines in the lockfiles it reads. Use these decisions; do not infer different release lines from version numbers.\nDirect dependency release line decisions:"
+	for _, m := range decided {
+		facts += "\n  " + m.Text()
+	}
 	var lineMoves []verification.MajorMove
 	for _, m := range majors {
 		if m.FromLine != m.ToLine {
@@ -366,6 +373,7 @@ func (a *commands) judgeScope(ctx context.Context, run *workflow.Run, name, rubr
 	if a.judge == nil {
 		return j, fmt.Errorf("dependency update judge is unavailable")
 	}
+	scopePhase(ctx, "model rubric (including model capacity)")
 	receipt, err = a.judge.JudgeUpdate(ctx, p.Source, item, diff)
 	if err != nil {
 		return j, err

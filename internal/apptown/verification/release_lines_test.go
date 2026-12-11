@@ -194,7 +194,7 @@ func TestRoutineKeepsDirectDependenciesOnTheirReleaseLines(t *testing.T) {
 	}{
 		{"tracked minor is another line", facts, []packagefacts.Dependency{dep(packagefacts.PyPI, "django", "5.2.1"), base[1], base[2]}, 1, []string{"django 5.1 → 5.2 not allowed at Routine: 5.2.1 leaves its line 5.1 (endoflife.date django)"}},
 		{"tracked patch stays", facts, []packagefacts.Dependency{dep(packagefacts.PyPI, "django", "5.1.5"), base[1], base[2]}, 0, nil},
-		{"untracked minor stays on its major", facts, []packagefacts.Dependency{base[0], dep(packagefacts.NPM, "lodash", "4.18.0"), base[2]}, 0, nil},
+		{"untracked minor stays on its major", facts, []packagefacts.Dependency{base[0], dep(packagefacts.NPM, "lodash", "4.18.0"), base[2]}, 1, []string{"stays on its line"}},
 		{"untracked major leaves its line", facts, []packagefacts.Dependency{base[0], base[1], dep(packagefacts.NPM, "left-pad", "2.0.0")}, 1, []string{"left-pad 1 → 2 not allowed at Routine"}},
 		{"endoflife.date down holds a minor to x.y", cycleFacts{err: errors.New("offline")}, []packagefacts.Dependency{base[0], dep(packagefacts.NPM, "lodash", "4.18.0"), base[2]}, 1, []string{"lodash 4.17 → 4.18 not allowed at Routine", "the release line of lodash is unknown"}},
 	} {
@@ -205,7 +205,7 @@ func TestRoutineKeepsDirectDependenciesOnTheirReleaseLines(t *testing.T) {
 			}
 			var text []string
 			for _, m := range got {
-				if m.Allowed {
+				if m.Allowed && m.FromLine != m.ToLine {
 					t.Errorf("allowed at Routine: %s", m.Text())
 				}
 				text = append(text, m.Text())

@@ -295,13 +295,23 @@ same rules, for the routine step and standing inspection. endoflife.date's
 address is `apptownd -endoflife-url`; nothing else reads it. The constants
 are in `verification/major_moves.go`. A move no rule allows fails the step before
 the model is asked; allowed moves and unread facts are in the step's reason and
-its `majorMoves` outcome, and the model is told which moves were allowed. A fact
-AppTown cannot read allows nothing. Indirect packages and other package
-managers are the model's to judge by the rubric. The agent asks the same owner
+its `majorMoves` outcome. The model receives the same release-line decisions as
+`janitor majors`, including minor updates that stay on their line, and does not
+reclassify those lines. A fact AppTown cannot read allows nothing. Indirect
+packages and other package managers are the model's to judge by the rubric. The agent asks the same owner
 through `GET /runs/{id}/major-moves` (`apptown janitor majors`); its answer is
 advice, the routine step's decision is the evidence. A patch move reads none of
-these facts. The model judges every version and source change, direct dependencies and
-the minimum application repairs a moved package needs. AppTown independently witnesses protected inputs and required checks.
+these facts. The model judges the remaining version and source changes, including
+the minimum application repairs a moved package needs. AppTown independently
+witnesses protected inputs and required checks.
+
+`apptown janitor scope` checks the named commit as feedback without changing the
+run. The CLI streams progress naming the repository, registry or model lookup
+in progress. The assessment has a single 60-second deadline across all lookups;
+expiry returns a named inability to assess and a nonzero exit, never a scope
+verdict. Sending the committed source from a worker also has a 60-second deadline.
+When no eligible update rule applies, feedback omits the inapplicable settings.
+
 When an update changes nothing, routine is not applicable: there is no diff to
 judge. The empty update closes without approval once tests, start-up and scans
 pass on the unchanged tree. The agent's final message is a note shown with the
