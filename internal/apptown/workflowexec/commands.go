@@ -21,7 +21,7 @@ const TestsKind = "tests"
 // commands executes script and test steps. It shares Workflow's execution
 // contract with agent work but requires no model, identity or harness service.
 type commands struct {
-	scopeLimit time.Duration // feedback budget; zero is 60 seconds
+	scopeLimit time.Duration // feedback budget excluding model slot waits; zero is 60 seconds
 	capacity   *model.Scheduler
 	images     imagelines.Resolver
 	judge      updateJudge

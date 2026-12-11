@@ -178,7 +178,7 @@ func (j *CheckJudge) JudgeCheck(ctx context.Context, item check.Item, call model
 		}
 	}
 	sessionID := ids.New(clock.Or(j.Now)())
-	release, _, err := j.Capacity.Acquire(ctx, model.BindingOfPattern(in.Call.Model), sessionID)
+	release, err := acquireCheckSlot(ctx, j.Capacity, model.BindingOfPattern(in.Call.Model), sessionID)
 	if err != nil {
 		result.Reason = err.Error()
 		return

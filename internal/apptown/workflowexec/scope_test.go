@@ -4,10 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/flokkit/apptown/internal/apptown/inference"
+	"github.com/flokkit/apptown/internal/apptown/model"
+	"github.com/flokkit/apptown/internal/apptown/modelcall"
 	"github.com/flokkit/apptown/internal/apptown/verification"
+	"github.com/flokkit/apptown/internal/execution/executionfake"
 	"github.com/flokkit/apptown/internal/packagefacts"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -399,4 +406,97 @@ func (f scopeViteFacts) Lines(_ context.Context, _ packagefacts.Package, _ strin
 		f.t.Error("registry used different release lines")
 	}
 	return packagefacts.Lines{Newest: "8"}, nil
+}
+
+// Use the real check judge's slot admission: scope must survive a queue longer
+// than its feedback budget, then enforce the remaining budget on the model.
+func TestScopeReportsSlotWaitWithoutSpendingTheLookupBudget(t *testing.T) {
+	for _, timeoutModel := range []bool{false, true} {
+		t.Run(fmt.Sprint(timeoutModel), func(t *testing.T) {
+			raw, _ := stock.FS.ReadFile("janitor-update.yaml")
+			doc, err := schema.ParseWorkflow(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, _ := newNodeFixFixture(t, "updates", doc.Spec)
+			installFakePi(f, func(_ int, req execution.Request) execution.Outcome {
+				updateWrite(t, req.Workspace, "package-lock.json", npmLock(map[string]string{"vite": "1.0.1"}, nil))
+				updateCommit(t, req.Workspace, "patch update")
+				return execution.Outcome{Termination: execution.Exited, Output: piSays("updated")}
+			})
+			run := queueRun(t, f, "updates", "updates")
+			queueExecute(t, f, queueSteps(t, f, run)["update"])
+			head := gittest.Run(t, (workflow.Layout{DataDir: f.dir}).ChangeWorkspace(run.ChangeID), "rev-parse", "HEAD")
+			capacity := model.NewScheduler(nil, 1)
+			release, _, err := capacity.Acquire(f.ctx, "fixture", ids.New(time.Now()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			release = sync.OnceFunc(release)
+			t.Cleanup(release)
+			driver := &scopeAdmissionDriver{block: timeoutModel}
+			judge := &verification.CheckJudge{Capacity: capacity, Driver: driver, Sessions: &inference.CheckSessions{}, Models: gatewayModels{}, Image: func(context.Context) (string, error) { return "fixture", nil }, Directory: t.TempDir(), TimeLimit: time.Minute, TokenLimit: 100}
+			f.commands.judge = updateJudgeFunc(func(ctx context.Context, _ workflow.Source, item check.Item, diff string) (workflow.CheckReceipt, error) {
+				result := judge.JudgeCheck(ctx, item, modelcall.Call{Model: "fixture/judge"}, diff)
+				if result.Reason == "admission reached" {
+					return workflow.CheckReceipt{Verdict: workflow.VerdictPass}, nil
+				}
+				return workflow.CheckReceipt{}, errors.New(result.Reason)
+			})
+			f.commands.scopeLimit = time.Second
+			ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
+			defer cancel()
+			var phases []string
+			var releaseStarted bool
+			released := make(chan struct{})
+			out, err := f.commands.Scope(WithScopeProgress(ctx, func(line string) {
+				phases = append(phases, line)
+				if strings.HasPrefix(line, "waiting for a model slot (") && !releaseStarted {
+					releaseStarted = true
+					go func() {
+						defer close(released)
+						timer := time.NewTimer(1200 * time.Millisecond)
+						defer timer.Stop()
+						select {
+						case <-timer.C:
+						case <-ctx.Done():
+						}
+						release()
+					}()
+				}
+			}), run.ID, head)
+			cancel()
+			if releaseStarted {
+				<-released
+			}
+			if !strings.Contains(strings.Join(phases, "\n"), "waiting for a model slot (0 ahead)") {
+				t.Fatalf("missing queue progress: %v; %v", phases, err)
+			}
+			if !driver.entered.Load() {
+				t.Fatalf("slot wait spent the budget: %v", err)
+			}
+			if timeoutModel {
+				if err == nil || !strings.Contains(err.Error(), "model rubric did not answer in 1s") {
+					t.Fatalf("model deadline: %+v %v", out, err)
+				}
+			} else if err != nil || out.Status != workflow.StatusPass {
+				t.Fatalf("scope after waiting: %+v %v", out, err)
+			}
+		})
+	}
+}
+
+type scopeAdmissionDriver struct {
+	executionfake.Tasks
+	block   bool
+	entered atomic.Bool
+}
+
+func (d *scopeAdmissionDriver) Admit(ctx context.Context, _ string) (int, bool, error) {
+	d.entered.Store(true)
+	if d.block {
+		<-ctx.Done()
+		return 0, false, ctx.Err()
+	}
+	return 0, false, errors.New("admission reached")
 }

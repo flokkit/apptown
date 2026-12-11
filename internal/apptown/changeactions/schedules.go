@@ -2,14 +2,19 @@ package changeactions
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/flokkit/apptown/internal/ids"
+	"github.com/robfig/cron/v3"
 
 	"github.com/flokkit/apptown/internal/access"
 	"github.com/flokkit/apptown/internal/apptown/adoption"
@@ -171,8 +176,42 @@ func applyEligibility(c *firing, result workflow.StandingEligibilityResult) (boo
 	}
 	c.rule = rule
 	c.level = level
-	c.trigger.Cron = c.standing.CronFor(level)
-	return true, nil
+	if c.scheduled {
+		c.trigger.Cron, err = staggeredCron(c.projectID, c.standing.CronFor(level))
+	}
+	return err == nil, err
+}
+
+// staggeredCron spreads standing schedules within their declared hours. Hash the
+// whole ID so projects created together do not share a minute. Both firing and
+// schedule reads resolve through applyEligibility and use this effective cron.
+func staggeredCron(projectID ids.ID, expression string) (string, error) {
+	parsed, err := schema.ParseCron(expression)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(projectID[:])
+	offset := int(binary.BigEndian.Uint64(sum[:8]) % 60)
+	minutes := parsed.(*cron.SpecSchedule).Minute
+	shifted := uint64(0)
+	for minute := 0; minute < 60; minute++ {
+		if minutes&(uint64(1)<<minute) != 0 {
+			shifted |= uint64(1) << ((minute + offset) % 60)
+		}
+	}
+	if shifted == minutes&((uint64(1)<<60)-1) {
+		return expression, nil
+	}
+	fields := strings.Fields(expression)
+	var values []string
+	for minute := 0; minute < 60; minute++ {
+		if shifted&(uint64(1)<<minute) != 0 {
+			values = append(values, strconv.Itoa(minute))
+		}
+	}
+	// The minute is the first of the five fields; a CRON_TZ= prefix may precede it.
+	fields[len(fields)-5] = strings.Join(values, ",")
+	return strings.Join(fields, " "), nil
 }
 
 type fireOutcome int

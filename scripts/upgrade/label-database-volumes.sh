@@ -156,5 +156,5 @@ while IFS='|' read -r binding volume rest; do
 done < "$work/bindings"
 apptown deployment start "$project" "$deployment"
 [ -n "$app_url" ] || fail "No app URL recorded; check the app manually."
-curl --fail --silent --show-error --retry 10 --retry-delay 2 "$app_url" >/dev/null
+curl --fail --silent --show-error --retry-all-errors --retry 60 --retry-delay 2 "$app_url" >/dev/null
 printf 'The app answers. Retained copy: %s\n' "$temporary"

@@ -373,7 +373,7 @@ func (a *commands) judgeScope(ctx context.Context, run *workflow.Run, name, rubr
 	if a.judge == nil {
 		return j, fmt.Errorf("dependency update judge is unavailable")
 	}
-	scopePhase(ctx, "model rubric (including model capacity)")
+	scopePhase(ctx, "model rubric")
 	receipt, err = a.judge.JudgeUpdate(ctx, p.Source, item, diff)
 	if err != nil {
 		return j, err
