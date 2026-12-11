@@ -19,7 +19,7 @@
 # Each RUN that downloads mounts the extra certificates AppTown gives a build
 # (the secret apptown-trust; internal/trust) and runs them first, so a
 # build behind a TLS-inspecting proxy can fetch; without them it runs as is.
-FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS gopls
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gopls
 # renovate: datasource=go depName=golang.org/x/tools/gopls versioning=semver
 ARG GOPLS_VERSION=v0.24.0
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; CGO_ENABLED=0 GOBIN=/out go install golang.org/x/tools/gopls@${GOPLS_VERSION} && /out/gopls version

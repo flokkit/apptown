@@ -28,7 +28,7 @@ tools:
     "27": {version: 27.5.1, images: {run: "docker:27.5.1-dind@sha256:aa3df78ecf320f5fafdce71c659f1629e96e9de0968305fe1de670e0ca9176ce"}}
   # renovate: datasource=golang-version depName=go versioning=semver
   go:
-    "1.27": {version: 1.27.4}
+    "1.27": {version: 1.27.5}
   # renovate: datasource=node-version depName=node versioning=node
   node:
     "24": {version: 24.23.0}
