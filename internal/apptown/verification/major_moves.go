@@ -93,6 +93,7 @@ func (s *supports) of(ctx context.Context, p packagefacts.Package) (packagefacts
 	if s.facts == nil {
 		r.err = fmt.Errorf("endoflife.date facts are unavailable")
 	} else {
+		checkPhase(ctx, "endoflife.date for "+p.Name)
 		r.support, r.err = s.facts.Support(ctx, p)
 		if r.err != nil {
 			r.err = fmt.Errorf("endoflife.date could not be read: %w", r.err)
@@ -405,9 +406,9 @@ func movesBetween(base, candidate []packagefacts.Dependency, line func(packagefa
 // another release line also leaves it.
 func narrowLine(_ packagefacts.Package, v string) string { return packagefacts.Narrow(v) }
 
-// Check decides the direct dependencies a change moves to another release
-// line. At Routine every such move is refused; at Including major
-// (aggressive) each is decided by the rules. endoflife.date is read only for
+// Check decides direct dependency moves, including minor updates that stay
+// on their release line. Routine refuses moves to another line; Including major
+// (aggressive) decides them by the rules. endoflife.date is read only for
 // packages whose x.y moved, once each.
 func (m Majors) Check(ctx context.Context, project ids.ID, base, candidate []packagefacts.Dependency, aggressive bool) ([]MajorMove, error) {
 	narrow := movesBetween(base, candidate, narrowLine)
@@ -424,8 +425,20 @@ func (m Majors) Check(ctx context.Context, project ids.ID, base, candidate []pac
 		return l
 	}
 	moves := movesBetween(base, candidate, line)
+	// Keep same-line decisions too: the rubric must use the same line as
+	// majors, rather than guessing a line for minor updates itself.
+	var same []MajorMove
+	for _, mv := range narrow {
+		mv.FromLine, mv.ToLine = line(mv.Package, mv.From), line(mv.Package, mv.To)
+		if mv.FromLine == mv.ToLine {
+			mv.Allowed = true
+			mv.Why = fmt.Sprintf("%s stays on its line %s.", mv.To, mv.FromLine)
+			same = append(same, mv)
+		}
+	}
 	if aggressive {
-		return m.decide(ctx, project, moves, read)
+		decided, err := m.decide(ctx, project, moves, read)
+		return append(decided, same...), err
 	}
 	for i, mv := range moves {
 		s, err := read.of(ctx, mv.Package)
@@ -434,7 +447,7 @@ func (m Majors) Check(ctx context.Context, project ids.ID, base, candidate []pac
 		mv.Why = fmt.Sprintf("%s leaves its line %s%s; Routine keeps it on %s.", mv.To, mv.FromLine, lineSource(s, err), mv.FromLine)
 		moves[i] = mv
 	}
-	return moves, nil
+	return append(moves, same...), nil
 }
 
 // Images gives image updates the same facts and clock, so an image's
@@ -488,6 +501,7 @@ func decideLine(ctx context.Context, now time.Time, facts MajorFacts, read *supp
 	case facts == nil:
 		linesErr = fmt.Errorf("package registry facts are unavailable")
 	default:
+		checkPhase(ctx, "package registry for "+mv.Package.Name)
 		lines, linesErr = facts.Lines(ctx, mv.Package, mv.From, line)
 	}
 	// decideMajor names an unreadable endoflife.date itself.

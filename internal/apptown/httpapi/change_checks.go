@@ -80,7 +80,7 @@ func (h ChangeChecks) Check(w http.ResponseWriter, r *http.Request) {
 
 // streamChangeCheck emits one NDJSON response: progress, then a result or error.
 // Errors before progress keep their HTTP classification.
-func streamChangeCheck(w http.ResponseWriter, r *http.Request, run func(context.Context, func(string)) (map[string]any, error)) {
+func streamChangeCheck[T any](w http.ResponseWriter, r *http.Request, run func(context.Context, func(string)) (T, error)) {
 	started := false
 	enc := json.NewEncoder(w)
 	ctx, cancel := context.WithCancel(r.Context())

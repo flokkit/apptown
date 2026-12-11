@@ -31,7 +31,14 @@ func TestJanitorScopeAnswersOnlyForTheAskedCommit(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Commit != w.unpublished {
 			t.Errorf("wrong commit: %+v %v", in, err)
 		}
-		httpapi.WriteJSON(rw, 200, map[string]string{"commit": answer, "status": status, "reason": "judge unavailable"})
+		rw.Header().Set("Content-Type", "application/x-ndjson")
+		fmt.Fprintln(rw, `{"progress":"checking model rubric"}`)
+		if err := http.NewResponseController(rw).Flush(); err != nil {
+			t.Error(err)
+		}
+		if err := json.NewEncoder(rw).Encode(map[string]string{"commit": answer, "status": status, "reason": "judge unavailable"}); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer srv.Close()
 	api = &client{base: srv.URL, http: srv.Client(), getenv: func(string) string { return "" }}
@@ -40,7 +47,7 @@ func TestJanitorScopeAnswersOnlyForTheAskedCommit(t *testing.T) {
 	exitProcess = func(n int) { code = n }
 	defer func() { exitProcess = oldExit }()
 	out, err := run(t, "janitor", "scope")
-	if err != nil || code != 0 || !strings.Contains(out, "in scope") {
+	if err != nil || code != 0 || !strings.Contains(out, "in scope") || !strings.Contains(out, "checking model rubric") {
 		t.Fatalf("pass: %s %v (%d)", out, err, code)
 	}
 	answer = w.published
@@ -122,5 +129,40 @@ func TestJanitorScopeSendsScratchBeforeJudgingAndPrintsTheReason(t *testing.T) {
 	}
 	if strings.Contains(out, "secret") {
 		t.Fatalf("the token was printed:\n%s", out)
+	}
+}
+
+func TestScopeClientStreamsProgressAndRequiresAnAnswer(t *testing.T) {
+	for _, terminal := range []string{`{"commit":"abc","status":"pass"}`, `{"error":"could not assess: package registry for vite did not answer in 60s"}`, ``} {
+		t.Run(terminal, func(t *testing.T) {
+			read := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/x-ndjson")
+				fmt.Fprintln(w, `{"progress":"checking package registry for vite"}`)
+				http.NewResponseController(w).Flush()
+				select {
+				case <-read:
+				case <-r.Context().Done():
+					return
+				}
+				if terminal != "" {
+					fmt.Fprintln(w, terminal)
+				}
+			}))
+			defer srv.Close()
+			c := &client{base: srv.URL, http: srv.Client(), getenv: func(string) string { return "" }}
+			progress := ""
+			raw, err := c.check("/runs/example/scope", httpapi.RunScopeRequest{Commit: "abc"}, func(s string) { progress = s; close(read) })
+			if progress != "checking package registry for vite" {
+				t.Fatalf("no progress: %s", progress)
+			}
+			if strings.Contains(terminal, `"status"`) {
+				if err != nil || !strings.Contains(string(raw), `"commit":"abc"`) {
+					t.Fatalf("%s %v", raw, err)
+				}
+			} else if err == nil {
+				t.Fatalf("unanswered scope succeeded: %s", raw)
+			}
+		})
 	}
 }

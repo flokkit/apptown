@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/flokkit/apptown/internal/apptown/verification"
+	"github.com/flokkit/apptown/internal/packagefacts"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/flokkit/apptown/internal/apptown/adoption"
 	"github.com/flokkit/apptown/internal/apptown/imagelines"
@@ -235,4 +238,165 @@ func TestScopeReportsUnreadableDependenciesAsAnError(t *testing.T) {
 	if err == nil {
 		t.Fatalf("inability to read dependencies returned as scope verdict: %+v", out)
 	}
+}
+
+// Each external wait must end as an inability to assess, naming the lookup.
+// The fake gives no answer until cancellation; the guard also terminates the
+// old implementation, whose request has no assessment deadline.
+func TestScopeBoundsEveryExternalWait(t *testing.T) {
+	for _, lookup := range []string{"support", "registry", "image tags", "image digest", "model"} {
+		t.Run(lookup, func(t *testing.T) {
+			raw, _ := stock.FS.ReadFile("janitor-update.yaml")
+			doc, err := schema.ParseWorkflow(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, _ := newNodeFixFixture(t, "updates", doc.Spec)
+			f.bound = "aggressive"
+			updateWrite(t, f.hub, "package-lock.json", npmLock(map[string]string{"vite": "8.3.0"}, nil))
+			image := strings.HasPrefix(lookup, "image")
+			if image {
+				updateWrite(t, f.hub, "Dockerfile", "FROM caddy:2.10.0\n")
+			}
+			updateCommit(t, f.hub, "baseline")
+			installFakePi(f, func(_ int, req execution.Request) execution.Outcome {
+				version := "8.4.0"
+				if lookup == "registry" {
+					version = "9.0.0"
+				}
+				updateWrite(t, req.Workspace, "package-lock.json", npmLock(map[string]string{"vite": version}, nil))
+				if image {
+					updateWrite(t, req.Workspace, "Dockerfile", "FROM caddy:2.10.1@sha256:"+strings.Repeat("a", 64)+"\n")
+				}
+				updateCommit(t, req.Workspace, "update")
+				return execution.Outcome{Termination: execution.Exited, Output: piSays("updated")}
+			})
+			f.commands.majors = verification.Majors{DB: f.db, Facts: scopeWaitingFacts{lookup: lookup}}
+			f.commands.images = scopeWaitingImages{lookup: lookup}
+			releaseModel := make(chan struct{})
+			t.Cleanup(func() { close(releaseModel) })
+			f.commands.judge = updateJudgeFunc(func(ctx context.Context, _ workflow.Source, _ check.Item, _ string) (workflow.CheckReceipt, error) {
+				if lookup != "model" {
+					t.Error("timed out lookup reached model")
+				}
+				// Even a collaborator ignoring cancellation cannot keep feedback open.
+				<-releaseModel
+				return workflow.CheckReceipt{Verdict: workflow.VerdictPass}, nil
+			})
+			run := queueRun(t, f, "updates", "updates")
+			queueExecute(t, f, queueSteps(t, f, run)["update"])
+			head := gittest.Run(t, (workflow.Layout{DataDir: f.dir}).ChangeWorkspace(run.ChangeID), "rev-parse", "HEAD")
+			f.commands.scopeLimit = time.Second
+			ctx, cancel := context.WithTimeout(f.ctx, 3*time.Second)
+			defer cancel()
+			var phases []string
+			started := time.Now()
+			out, err := f.commands.Scope(WithScopeProgress(ctx, func(s string) { phases = append(phases, s) }), run.ID, head)
+			want := map[string]string{"support": "endoflife.date for vite", "registry": "package registry for vite", "image tags": "image registry tags for", "image digest": "image registry digest for", "model": "model rubric"}[lookup]
+			if err == nil || !strings.Contains(err.Error(), "could not assess: "+want) || !strings.Contains(err.Error(), "did not answer in 1s") || out.Status != workflow.StepState(0) || time.Since(started) > 2*time.Second {
+				t.Fatalf("scope=%+v error=%v elapsed=%s progress=%v", out, err, time.Since(started), phases)
+			}
+			if !strings.Contains(strings.Join(phases, "\n"), want) {
+				t.Fatalf("missing progress: %v", phases)
+			}
+		})
+	}
+}
+
+type scopeWaitingFacts struct{ lookup string }
+
+func (f scopeWaitingFacts) Support(ctx context.Context, _ packagefacts.Package) (packagefacts.Support, error) {
+	if f.lookup == "support" {
+		<-ctx.Done()
+		return packagefacts.Support{}, ctx.Err()
+	}
+	return packagefacts.Support{}, nil
+}
+func (f scopeWaitingFacts) Lines(ctx context.Context, _ packagefacts.Package, _ string, _ func(string) string) (packagefacts.Lines, error) {
+	<-ctx.Done()
+	return packagefacts.Lines{}, ctx.Err()
+}
+
+type scopeWaitingImages struct {
+	testImageReadings
+	lookup string
+}
+
+func (f scopeWaitingImages) Answer(ctx context.Context, _ string, _ imageline.Scope) (imagelines.Reading, error) {
+	if f.lookup == "image tags" {
+		<-ctx.Done()
+		return imagelines.Reading{}, ctx.Err()
+	}
+	return imagelines.Reading{Answer: imageline.Answer{Tag: "caddy:2.10.1", Digest: "sha256:" + strings.Repeat("a", 64)}}, nil
+}
+func (f scopeWaitingImages) Digest(ctx context.Context, _ string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+func TestScopeOmitsSettingsWhenNoUpdateRuleApplies(t *testing.T) {
+	raw, _ := stock.FS.ReadFile("janitor-fix.yaml")
+	doc, err := schema.ParseWorkflow(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := newNodeFixFixture(t, "fix", doc.Spec)
+	f.commands.bounds = scopeBounds{}
+	run := queueRun(t, f, "fix", "updates")
+	head := gittest.Run(t, f.hub, "rev-parse", "HEAD")
+	out, err := f.commands.Scope(f.ctx, run.ID, head)
+	if err != nil || out.Status != workflow.StatusNotApplicable || out.Brief != "" {
+		t.Fatalf("inapplicable settings: %+v %v", out, err)
+	}
+}
+
+func TestScopeAndMajorsKeepViteMinorUpdatesOnLineEight(t *testing.T) {
+	raw, _ := stock.FS.ReadFile("janitor-update.yaml")
+	doc, err := schema.ParseWorkflow(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := newNodeFixFixture(t, "updates", doc.Spec)
+	updateWrite(t, f.hub, "package-lock.json", npmLock(map[string]string{"vite": "8.3.0"}, nil))
+	updateCommit(t, f.hub, "vite baseline")
+	installFakePi(f, func(_ int, req execution.Request) execution.Outcome {
+		updateWrite(t, req.Workspace, "package-lock.json", npmLock(map[string]string{"vite": "8.4.0"}, nil))
+		updateCommit(t, req.Workspace, "vite minor update")
+		return execution.Outcome{Termination: execution.Exited, Output: piSays("updated")}
+	})
+	majors := verification.Majors{DB: f.db, Facts: scopeViteFacts{t: t}}
+	f.commands.majors = majors
+	judged := false
+	f.commands.judge = updateJudgeFunc(func(_ context.Context, _ workflow.Source, item check.Item, _ string) (workflow.CheckReceipt, error) {
+		judged = true
+		for _, fact := range []string{"vite 8 → 8 stays on its line", "do not infer different release lines"} {
+			if !strings.Contains(item.Rubric, fact) {
+				t.Errorf("rubric lacks %q: %s", fact, item.Rubric)
+			}
+		}
+		return workflow.CheckReceipt{Verdict: workflow.VerdictPass}, nil
+	})
+	run := queueRun(t, f, "updates", "updates")
+	queueExecute(t, f, queueSteps(t, f, run)["update"])
+	head := gittest.Run(t, (workflow.Layout{DataDir: f.dir}).ChangeWorkspace(run.ChangeID), "rev-parse", "HEAD")
+	out, err := f.commands.Scope(f.ctx, run.ID, head)
+	if err != nil || out.Status != workflow.StatusPass || !judged {
+		t.Fatalf("scope: %+v %v", out, err)
+	}
+	got, err := majors.Decide(f.ctx, f.projectID, []verification.MajorMove{{Package: packagefacts.Package{Type: packagefacts.NPM, Name: "vite"}, From: "8.3.0"}})
+	if err != nil || len(got) != 1 || got[0].FromLine != "8" || got[0].Newest != "8" {
+		t.Fatalf("majors: %+v %v", got, err)
+	}
+}
+
+type scopeViteFacts struct{ t *testing.T }
+
+func (f scopeViteFacts) Support(context.Context, packagefacts.Package) (packagefacts.Support, error) {
+	return packagefacts.Support{Tracked: true, Product: "vite", Cycles: []packagefacts.Cycle{{Name: "8"}}}, nil
+}
+func (f scopeViteFacts) Lines(_ context.Context, _ packagefacts.Package, _ string, line func(string) string) (packagefacts.Lines, error) {
+	if line("8.3.0") != "8" || line("8.4.0") != "8" {
+		f.t.Error("registry used different release lines")
+	}
+	return packagefacts.Lines{Newest: "8"}, nil
 }

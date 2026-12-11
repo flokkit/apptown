@@ -300,6 +300,7 @@ func (p ImageUpdates) compare(ctx context.Context, old, next string) error {
 	if release != "" && !declared && p.Scope != imageline.Major {
 		line, scope = release, imageline.Line
 	}
+	checkPhase(ctx, "image registry tags for "+line)
 	answer, err := p.Resolver.Answer(ctx, line, scope)
 	if err != nil {
 		return fault.Wrap(fault.Unavailable, fmt.Errorf("image update is unknown: %w", err))
@@ -308,6 +309,7 @@ func (p ImageUpdates) compare(ctx context.Context, old, next string) error {
 		*p.Readings = append(*p.Readings, answer)
 	}
 	_, nextDigest, _ := strings.Cut(next, "@")
+	checkPhase(ctx, "image registry digest for "+next)
 	digest, err := p.Resolver.Digest(ctx, next)
 	if err != nil {
 		return fault.Wrap(fault.Unavailable, fmt.Errorf("image update is unknown: %w", err))

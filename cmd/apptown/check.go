@@ -79,7 +79,7 @@ func cmdCheck(args []string) error {
 			fmt.Println(yellow("  uncommitted changes here are not checked — commit them first"))
 		}
 		if ref := os.Getenv("APPTOWN_SCRATCH_REF"); ref != "" {
-			if err := sendScratch(head, ref); err != nil {
+			if err := sendScratch(root, head, ref); err != nil {
 				// AppTown may have the commit anyway; if not, it says so.
 				fmt.Println(yellow("  could not send this commit to AppTown, so AppTown can check it only if it already has it: " + err.Error()))
 			}
@@ -272,7 +272,7 @@ func sendFailure(err error, out string) error {
 // header git sends to that URL only: never in the URL or the arguments.
 // AppTown accepts only that ref from that token, and replaces what an
 // earlier check sent.
-func sendScratch(commit, ref string) error {
+func sendScratch(parent context.Context, commit, ref string) error {
 	base, slug, token := os.Getenv("APPTOWN_URL"), os.Getenv("APPTOWN_PROJECT"), os.Getenv("APPTOWN_SESSION_TOKEN")
 	if base == "" || slug == "" || token == "" {
 		return fmt.Errorf("this step has no AppTown address, project or token to send it with")
@@ -288,7 +288,7 @@ func sendScratch(commit, ref string) error {
 		fmt.Sprintf("GIT_CONFIG_KEY_%d=http.%s.extraHeader", n, remote),
 		fmt.Sprintf("GIT_CONFIG_VALUE_%d=Authorization: Bearer %s", n, token),
 	)
-	ctx, cancel := context.WithTimeout(root, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
 	defer cancel()
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -330,6 +330,7 @@ func (c *client) check(path string, body any, progress func(string)) (json.RawMe
 			Progress string `json:"progress"`
 			Error    string `json:"error"`
 			OK       *bool  `json:"ok"`
+			Status   string `json:"status"`
 		}
 		if err := json.Unmarshal(raw, &line); err != nil {
 			return nil, err
@@ -339,7 +340,7 @@ func (c *client) check(path string, body any, progress func(string)) (json.RawMe
 			return nil, errors.New(line.Error)
 		case line.Progress != "":
 			progress(line.Progress)
-		case line.OK != nil:
+		case line.OK != nil || line.Status != "":
 			return raw, nil
 		default:
 			return nil, fmt.Errorf("AppTown sent an unrecognized check result")

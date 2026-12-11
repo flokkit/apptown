@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
@@ -8,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/flokkit/apptown/internal/apptown/changeactions"
 	"github.com/flokkit/apptown/internal/apptown/httpapi"
@@ -167,13 +169,26 @@ func janitorScope(args []string) error {
 	if dirty {
 		fmt.Println(yellow("uncommitted changes here are not checked — commit them first"))
 	}
+	fmt.Println(dim("checking scope for commit " + head))
 	if ref := os.Getenv("APPTOWN_SCRATCH_REF"); ref != "" {
-		if err := sendScratch(head, ref); err != nil {
+		fmt.Println(dim("sending committed source to AppTown"))
+		ctx, cancel := context.WithTimeout(root, 60*time.Second)
+		err := sendScratch(ctx, head, ref)
+		timedOut := ctx.Err() == context.DeadlineExceeded
+		cancel()
+		if timedOut {
+			return fmt.Errorf("could not assess: sending committed source did not answer in 60s")
+		}
+		if err != nil {
 			return err
 		}
 	}
+	raw, err := api.check("/runs/"+id.String()+"/scope", httpapi.RunScopeRequest{Commit: head}, func(line string) { fmt.Println(dim(line)) })
+	if err != nil {
+		return err
+	}
 	var out workflowexec.ScopeResult
-	if err := api.post("/runs/"+id.String()+"/scope", httpapi.RunScopeRequest{Commit: head}, &out); err != nil {
+	if err := json.Unmarshal(raw, &out); err != nil {
 		return err
 	}
 	if out.Commit != head {
