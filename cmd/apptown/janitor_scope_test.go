@@ -32,6 +32,8 @@ func TestJanitorScopeAnswersOnlyForTheAskedCommit(t *testing.T) {
 			t.Errorf("wrong commit: %+v %v", in, err)
 		}
 		rw.Header().Set("Content-Type", "application/x-ndjson")
+		fmt.Fprintln(rw, `{"progress":"waiting for a model slot (2 ahead)"}`)
+		fmt.Fprintln(rw, `{"progress":"checking package registry for vite"}`)
 		fmt.Fprintln(rw, `{"progress":"checking model rubric"}`)
 		if err := http.NewResponseController(rw).Flush(); err != nil {
 			t.Error(err)
@@ -47,7 +49,7 @@ func TestJanitorScopeAnswersOnlyForTheAskedCommit(t *testing.T) {
 	exitProcess = func(n int) { code = n }
 	defer func() { exitProcess = oldExit }()
 	out, err := run(t, "janitor", "scope")
-	if err != nil || code != 0 || !strings.Contains(out, "in scope") || !strings.Contains(out, "checking model rubric") {
+	if err != nil || code != 0 || !strings.Contains(out, "in scope") || (!strings.Contains(out, "checking model rubric") || !strings.Contains(out, "checking package registry for vite") || !strings.Contains(out, "waiting for a model slot (2 ahead)")) {
 		t.Fatalf("pass: %s %v (%d)", out, err, code)
 	}
 	answer = w.published

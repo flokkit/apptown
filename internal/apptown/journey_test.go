@@ -659,13 +659,13 @@ func TestJourneyPackEvolution(t *testing.T) {
 		counts := map[string]int{}
 		for _, schedule := range got.Schedules {
 			counts[schedule.Source.Workflow]++
-			if schedule.Source.Workflow == "janitor-update" && schedule.Cron != "0 6 * * 1" {
+			if schedule.Source.Workflow == "janitor-update" && !strings.HasSuffix(schedule.Cron, " 6 * * 1") {
 				t.Fatalf("weekly update schedule changed: %+v", schedule)
 			}
 			if schedule.Cron == "" || schedule.Problem != "" {
 				t.Fatalf("pack must supply a readable schedule: %+v", schedule)
 			}
-			if schedule.Source.Workflow == "janitor-scan" && schedule.Cron != "0 5 * * *" {
+			if schedule.Source.Workflow == "janitor-scan" && !strings.HasSuffix(schedule.Cron, " 5 * * *") {
 				t.Fatalf("platform scan schedule changed: %+v", schedule)
 			}
 		}

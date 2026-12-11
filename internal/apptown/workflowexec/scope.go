@@ -3,6 +3,7 @@ package workflowexec
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/flokkit/apptown/internal/apptown/verification"
@@ -36,44 +37,89 @@ func scopePhase(ctx context.Context, phase string) {
 }
 
 // Scope applies the run's admitted routine judgement to a named change commit.
-// Feedback has one 60-second budget, including repository, registry and model
-// waits. Cancellation stops the assessment; a late answer cannot become a verdict.
+// Feedback has one 60-second budget for repository and registry lookups and the
+// model call. Model slot admission pauses that budget and reports queue progress.
+// Cancellation stops the assessment; a late answer cannot become a verdict.
 // It changes no step, event, proposal or hold. The final routine judges again.
 func (a *commands) Scope(ctx context.Context, runID ids.ID, commit string) (ScopeResult, error) {
 	limit := a.scopeLimit
 	if limit == 0 {
 		limit = 60 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	phases := make(chan string)
+	type phaseEvent struct {
+		line         string
+		admission    int // 1 pauses the budget; -1 resumes it
+		acknowledged chan struct{}
+	}
+	// Acknowledge budget changes before admission can block or execution resume.
+	phases := make(chan phaseEvent)
+	send := func(event phaseEvent) {
+		event.acknowledged = make(chan struct{})
+		select {
+		case phases <- event:
+		case <-ctx.Done():
+			return
+		}
+		select {
+		case <-event.acknowledged:
+		case <-ctx.Done():
+		}
+	}
 	type answer struct {
 		result ScopeResult
 		err    error
 	}
 	done := make(chan answer, 1)
-	work := WithScopeProgress(ctx, func(line string) {
-		select {
-		case phases <- line:
-		case <-ctx.Done():
-		}
-	})
+	work := WithScopeProgress(ctx, func(line string) { send(phaseEvent{line: "checking " + line}) })
 	work = verification.WithCheckProgress(work, func(line string) { scopePhase(work, line) })
+	work = verification.WithModelSlotProgress(work, func() func() {
+		send(phaseEvent{admission: 1})
+		return func() { send(phaseEvent{admission: -1, line: "checking model rubric"}) }
+	}, func(ahead int) { send(phaseEvent{line: fmt.Sprintf("waiting for a model slot (%d ahead)", ahead)}) })
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	remaining, activeSince := limit, a.now()
+	timeout := timer.C
+
 	go func() { out, err := a.scope(work, runID, commit); done <- answer{out, err} }()
-	phase := "run settings"
+	phase := "checking run settings"
+	expired := func() error {
+		return fault.Wrap(fault.Unavailable, fmt.Errorf("could not assess: %s did not answer in %gs", strings.TrimPrefix(phase, "checking "), limit.Seconds()))
+	}
+	budgetSpent := func() bool { return timeout != nil && a.now().Sub(activeSince) >= remaining }
 	for {
 		select {
-		case line := <-phases:
-			phase = line
-			scopePhase(ctx, "checking "+line)
+		case event := <-phases:
+			if budgetSpent() {
+				return ScopeResult{}, expired()
+			}
+			switch event.admission {
+			case 1:
+				timer.Stop()
+				remaining -= a.now().Sub(activeSince)
+				timeout = nil
+			case -1:
+				activeSince = a.now()
+				timer.Reset(remaining)
+				timeout = timer.C
+			}
+			if event.line != "" {
+				phase = event.line
+				scopePhase(ctx, event.line)
+			}
+			close(event.acknowledged)
 		case out := <-done:
+			if budgetSpent() {
+				return ScopeResult{}, expired()
+			}
 			if ctx.Err() == nil {
 				return out.result, out.err
 			}
+		case <-timeout:
+			return ScopeResult{}, expired()
 		case <-ctx.Done():
-			if ctx.Err() == context.DeadlineExceeded {
-				return ScopeResult{}, fault.Wrap(fault.Unavailable, fmt.Errorf("could not assess: %s did not answer in %gs", phase, limit.Seconds()))
-			}
 			return ScopeResult{}, ctx.Err()
 		}
 	}

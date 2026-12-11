@@ -2,6 +2,8 @@ package changeactions_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"github.com/flokkit/apptown/internal/apptown/schema"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +67,11 @@ spec:
 	check := func(cron string) {
 		t.Helper()
 		got := w.schedule(t, base)
-		if got.Cron != cron || got.Refused != "" || got.Queue != "deps" || got.Next.IsZero() || got.Problem != "" {
+		// The displayed minute is the project's stable offset; the adopted
+		// hour and calendar still choose the cadence.
+		fields := strings.Fields(cron)
+		fields[0] = fmt.Sprint(got.Next.Minute())
+		if got.Cron != strings.Join(fields, " ") || got.Refused != "" || got.Queue != "deps" || got.Next.IsZero() || got.Problem != "" {
 			t.Fatalf("%+v", got)
 		}
 		queues, err := w.work.StoredQueues(human, w.project.ID)
@@ -85,6 +91,18 @@ spec:
 			t.Fatalf("%+v %s %v", eligible, level, err)
 		}
 		w.schedules.FireDueSchedules(t.Context(), base)
+		w.schedules.FireDueSchedules(t.Context(), got.Next.Add(-time.Nanosecond))
+		if last := w.schedule(t, got.Next).Last; last != nil && (got.Last == nil || !last.At.Equal(got.Last.At)) {
+			t.Fatalf("fired before the displayed time: %+v", last)
+		}
+		spec, err := schema.ParseCron(got.Cron)
+		from := base
+		if got.Last != nil {
+			from = got.Last.At
+		}
+		if err != nil || !spec.Next(from).Equal(got.Next) {
+			t.Fatalf("displayed cron and next disagree: %+v %v", got, err)
+		}
 		w.schedules.FireDueSchedules(t.Context(), got.Next)
 
 		fired := w.schedule(t, got.Next).Last

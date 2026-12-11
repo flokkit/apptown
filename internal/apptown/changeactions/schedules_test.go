@@ -688,7 +688,7 @@ spec:
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.schedules.FireDueSchedules(t.Context(), base.Add(2*time.Minute))
+	w.schedules.FireDueSchedules(t.Context(), w.schedule(t, base.Add(time.Minute)).Next)
 	select {
 	case level := <-started:
 		if level != "aggressive" {

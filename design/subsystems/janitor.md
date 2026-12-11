@@ -523,6 +523,11 @@ including exact subjects, scanner binding version, configuration and hash,
 observation time, verdict, normalized findings and unknown reasons. Compact
 summaries continue to reference those observations after disposal.
 
+Standing schedules spread projects across the hour using a stable minute
+offset derived from each project ID. The schedule reader and firing use the
+same effective cron, so the displayed schedule includes the offset. Ordinary
+workflow schedules keep their declared times.
+
 A source scan schedule retries failed assessments at the earlier of its cron
 time and one hour after its last firing. Each retry uses ordinary admission
 and records its own firing. Findings and stale successful scans keep the cron.

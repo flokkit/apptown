@@ -241,7 +241,9 @@ its packs. Click a row to open its Change for checks, acceptance and releases.
 current deployment or scan evidence.
 
 Queue titles, schedules and repair limits come from each project's adopted
-workflows. Run now reads the scheduler's current answer. AppTown checks every
+workflows. Scheduled Janitor runs use a stable minute offset derived from the
+project's ID, within the declared hour. The schedule shown for the project
+includes that offset. Run now reads the scheduler's current answer. AppTown checks every
 candidate against the saved choices and requires current authority at acceptance
 and landing.
 
@@ -250,7 +252,11 @@ before starting to read the settings, then commits and checks its scope again
 before finishing. It removes edits the fix does not need, preserving the original
 formatting. If the fix needs more than the settings allow, it keeps that work and
 says why; the change stays held for a person. This feedback uses the same scope
-judgement as the workflow, which checks the final work again.
+judgement as the workflow, which checks the final work again. The command
+prints each lookup as it starts. While model capacity is busy, it prints
+“waiting for a model slot (N ahead)” and keeps reporting the queue count.
+The 60-second assessment budget covers lookups and the model call; waiting
+for a model slot does not use that budget. Cancelling the command stops waiting.
 
 ## Statistics
 
