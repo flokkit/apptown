@@ -1024,6 +1024,7 @@ export type IntegrationField = {
 }
 
 export type IntegrationHealth = {
+  registryCleanupFailure?: string
   freshnessHelp: string
   lastGood?: IntegrationHealth | null
   failedAt?: string

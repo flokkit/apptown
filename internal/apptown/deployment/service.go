@@ -22,6 +22,7 @@ import (
 type Service struct {
 	operations     *operations.Service
 	backupImages   backupImageKeeper
+	closedChanges  closedChangeReader
 	imageRebuilder imageRebuilder
 
 	creationAuthority creationAuthority
@@ -80,6 +81,7 @@ type Service struct {
 type Dependencies struct {
 	Operations     *operations.Service
 	BackupImages   backupImageKeeper
+	ClosedChanges  closedChangeReader
 	ImageRebuilder imageRebuilder
 
 	CreationAuthority creationAuthority
@@ -140,6 +142,7 @@ func New(ctx context.Context, db *database.DB, deps Dependencies) *Service {
 		operations:         deps.Operations,
 		records:            context.WithoutCancel(ctx),
 		backupImages:       deps.BackupImages,
+		closedChanges:      deps.ClosedChanges,
 		imageRebuilder:     deps.ImageRebuilder,
 		hosts:              hosts,
 		creationAuthority:  deps.CreationAuthority,

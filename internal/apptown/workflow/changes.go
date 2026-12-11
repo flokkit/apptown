@@ -72,3 +72,10 @@ func (s Changes) Uplift(ctx context.Context, in Uplift) (*Change, error) {
 	}
 	return (changeStore{s.db, s.clocked}).openUplift(ctx, in, who.Receipt)
 }
+
+// ChangeClosed reports whether this project's change has shipped or been
+// abandoned. It is a lifecycle fact for scratch-image cleanup, not a permission.
+// Missing changes and changes awaiting purge cannot authorize deletion.
+func (s Changes) ChangeClosed(ctx context.Context, projectID, changeID ids.ID) (bool, error) {
+	return workflowsql.New(s.db.SQL()).ChangeClosed(ctx, workflowsql.ChangeClosedParams{ProjectID: projectID, ID: changeID, ClosedStates: []string{ChangeShipped.String(), ChangeAbandoned.String()}})
+}

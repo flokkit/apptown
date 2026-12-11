@@ -315,3 +315,7 @@ UPDATE changes SET title=sqlc.arg(title) WHERE id=sqlc.arg(id) AND project_id=sq
 
 -- name: RecordPackageMoves :exec
 UPDATE automated_changes SET packages=sqlc.arg(packages) WHERE id=sqlc.arg(id) AND project_id=sqlc.arg(project_id);
+
+-- name: ChangeClosed :one
+SELECT EXISTS(SELECT 1 FROM changes WHERE project_id=sqlc.arg(project_id) AND id=sqlc.arg(id)
+AND state=ANY(sqlc.arg(closed_states)::text[]) AND NOT purge_pending)::boolean;

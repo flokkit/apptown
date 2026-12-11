@@ -12,20 +12,21 @@ import (
 // it did. A kind with no check has empty OK and Detail; NotSetUp can name
 // what is missing. Neither state is evidence that a connection works.
 type Health struct {
-	FreshnessHelp string       `json:"freshnessHelp"`
-	LastGood      *Health      `json:"lastGood,omitempty"`
-	FailedAt      string       `json:"failedAt,omitempty"`
-	Failure       string       `json:"failure,omitempty"`
-	Automatic     bool         `json:"automatic"`
-	LastResult    HealthStatus `json:"lastResult,omitempty"`
-	Expired       bool         `json:"expired,omitempty"`
-	Stale         bool         `json:"stale,omitempty"`
-	NotSetUp      bool         `json:"-"`
-	StateLabel    HealthStatus `json:"stateLabel"`
-	OK            bool         `json:"ok"`
-	Detail        string       `json:"detail"`
-	Checked       bool         `json:"checked"`
-	CheckedAt     string       `json:"checkedAt,omitempty"`
+	RegistryCleanupFailure string       `json:"registryCleanupFailure,omitempty"`
+	FreshnessHelp          string       `json:"freshnessHelp"`
+	LastGood               *Health      `json:"lastGood,omitempty"`
+	FailedAt               string       `json:"failedAt,omitempty"`
+	Failure                string       `json:"failure,omitempty"`
+	Automatic              bool         `json:"automatic"`
+	LastResult             HealthStatus `json:"lastResult,omitempty"`
+	Expired                bool         `json:"expired,omitempty"`
+	Stale                  bool         `json:"stale,omitempty"`
+	NotSetUp               bool         `json:"-"`
+	StateLabel             HealthStatus `json:"stateLabel"`
+	OK                     bool         `json:"ok"`
+	Detail                 string       `json:"detail"`
+	Checked                bool         `json:"checked"`
+	CheckedAt              string       `json:"checkedAt,omitempty"`
 }
 
 // At is the reading as one AppTown took at the given time.

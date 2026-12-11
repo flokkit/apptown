@@ -4711,6 +4711,34 @@ func (q *Queries) RefreshTarget(ctx context.Context, arg RefreshTargetParams) (T
 	return i, err
 }
 
+const registryProtectedDigests = `-- name: RegistryProtectedDigests :many
+SELECT image_digest FROM deployments WHERE image_digest <> ''
+UNION SELECT image_digest FROM deployment_attempt_inputs WHERE image_digest <> ''
+`
+
+func (q *Queries) RegistryProtectedDigests(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, registryProtectedDigests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var image_digest string
+		if err := rows.Scan(&image_digest); err != nil {
+			return nil, err
+		}
+		items = append(items, image_digest)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseByID = `-- name: ReleaseByID :one
 SELECT id, project_id, number, state, deployment, external_ref, approved_by, run_id, created_at, released_at, notes, commit_sha, source_sha, bundle_id, deployment_id, generation, artifact_hash, origin, backup_id, from_deployment_id, approval_role, approval_json, superseded_by, rollback_of, restore_backup_id, stage, stage_entered_at, failed_stage, stage_finished_at, rebuilt_from, rebuilt_commit, need_moves FROM releases WHERE id=$1
 `

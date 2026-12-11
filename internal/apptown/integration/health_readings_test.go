@@ -3,6 +3,8 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -345,5 +347,46 @@ func TestRecordedHealthBatchKeepsClassificationsAndVersionFence(t *testing.T) {
 	got, err = s.RecordedHealths(t.Context(), bindings, attachments)
 	if err != nil || got["failed"].CheckedAt != "" || got["failed"].StateLabel != HealthUnknown {
 		t.Fatalf("old binding inherited evidence: %+v %v", got["failed"], err)
+	}
+}
+
+func TestRegistryDeletionRefusalSurvivesProbesAndRestartUntilSettingsChange(t *testing.T) {
+	t.Parallel()
+	db := testDB(t)
+	now := time.Now()
+	s := NewService(db, Dependencies{Now: func() time.Time { return now }})
+	if _, err := s.Bindings.Upsert(t.Context(), "hub", CapContainerRegistry, "direct", `{"url":"registry.test"}`, false); err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Bindings.ByName(t.Context(), "hub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegistryCleanupFailure(t.Context(), *b, fmt.Errorf("DELETE returned 405")); err != nil {
+		t.Fatal(err)
+	}
+	s = NewService(db, Dependencies{Now: func() time.Time { return now }})
+	if err := s.observeHealth(t.Context(), "hub", healthCheck(func(context.Context, Binding) Health { return Health{OK: true}.At(now) })); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(24 * time.Hour)
+	h, err := s.RecordedHealth(t.Context(), "hub")
+	if err != nil || h.OK || h.StateLabel != HealthFailed || !strings.Contains(h.Detail, "DELETE returned 405") {
+		t.Fatalf("refusal lost: %+v %v", h, err)
+	}
+	if _, err := s.Bindings.Upsert(t.Context(), "hub", CapContainerRegistry, "direct", `{"url":"registry.test","username":"fixed"}`, false); err != nil {
+		t.Fatal(err)
+	}
+	h, err = s.RecordedHealth(t.Context(), "hub")
+	if err != nil || h.RegistryCleanupFailure != "" {
+		t.Fatalf("new configuration blocked: %+v %v", h, err)
+	}
+	// A late refusal from the old configuration cannot block the new one.
+	if err := s.RegistryCleanupFailure(t.Context(), *b, fmt.Errorf("old failure")); err != nil {
+		t.Fatal(err)
+	}
+	h, err = s.RecordedHealth(t.Context(), "hub")
+	if err != nil || h.RegistryCleanupFailure != "" {
+		t.Fatalf("stale refusal blocked new config: %+v %v", h, err)
 	}
 }

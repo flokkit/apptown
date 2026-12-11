@@ -813,3 +813,7 @@ SELECT r.*, p.name AS project_name, p.slug AS project_slug FROM releases r JOIN 
 WHERE r.project_id=ANY(sqlc.arg(project_ids)::uuid[]) AND r.state='released' AND r.need_moves <> '[]'::jsonb
 AND r.released_at>=sqlc.arg(since) AND r.released_at<sqlc.arg(until)
 ORDER BY r.released_at DESC LIMIT sqlc.arg(row_limit);
+
+-- name: RegistryProtectedDigests :many
+SELECT image_digest FROM deployments WHERE image_digest <> ''
+UNION SELECT image_digest FROM deployment_attempt_inputs WHERE image_digest <> '';

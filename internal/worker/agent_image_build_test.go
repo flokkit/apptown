@@ -25,6 +25,10 @@ func TestTheWorkersAgentImageIsBuiltByTheBuildRule(t *testing.T) {
 	script := `#!/bin/sh
 case "$*" in
 "image inspect "*) exit 1 ;;
+"image ls "*) printf '%s\n' 'apptown-agent:old' 'forge-agent:old' 'apptown-agent:running' 'apptown-agent:stopped' ;;
+"ps -aq --filter ancestor=apptown-agent:running") echo running ;;
+"ps -aq --filter ancestor=apptown-agent:stopped") echo stopped ;;
+"ps -aq "*) ;;
 "buildx version") echo "github.com/docker/buildx v0.38.1" ;;
 "context show") echo worker ;;
 "buildx inspect worker") printf 'Name: worker\nDriver: docker\n' ;;
@@ -42,5 +46,15 @@ esac
 	built, err := os.ReadFile(log)
 	if err != nil || !strings.HasPrefix(string(built), "build ") || !strings.Contains(string(built), "--builder worker -t "+image+" "+dir) {
 		t.Fatalf("the agent image's build: %q %v", built, err)
+	}
+	for _, want := range []string{"--label apptown.built=1", "rmi apptown-agent:old", "rmi forge-agent:old"} {
+		if !strings.Contains(string(built), want) {
+			t.Errorf("missing %s in %s", want, built)
+		}
+	}
+	for _, kept := range []string{image, "apptown-agent:running", "apptown-agent:stopped"} {
+		if strings.Contains(string(built), "rmi "+kept) {
+			t.Errorf("removed used/current image %s", kept)
+		}
 	}
 }

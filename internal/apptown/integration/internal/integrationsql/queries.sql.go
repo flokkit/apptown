@@ -816,7 +816,12 @@ func (q *Queries) RetireConnector(ctx context.Context, arg RetireConnectorParams
 const saveBindingHealth = `-- name: SaveBindingHealth :exec
 INSERT INTO integration_readings (id, version, payload)
 SELECT i.id, i.version, $1 FROM integrations i WHERE i.id=$2 AND i.version=$3
-ON CONFLICT(id) DO UPDATE SET version=excluded.version, payload=excluded.payload
+ON CONFLICT(id) DO UPDATE SET version=excluded.version,
+payload=CASE WHEN integration_readings.version=excluded.version
+  AND integration_readings.payload ? 'registryCleanupFailure'
+  AND NOT (excluded.payload ? 'registryCleanupFailure')
+THEN excluded.payload || jsonb_build_object('registryCleanupFailure', integration_readings.payload->'registryCleanupFailure')
+ELSE excluded.payload END
 `
 
 type SaveBindingHealthParams struct {
@@ -825,6 +830,8 @@ type SaveBindingHealthParams struct {
 	Version int64
 }
 
+// A concurrent connection probe cannot clear a deletion refusal. Saving new
+// settings changes the version and permits cleanup to try again.
 func (q *Queries) SaveBindingHealth(ctx context.Context, arg SaveBindingHealthParams) error {
 	_, err := q.db.ExecContext(ctx, saveBindingHealth, arg.Payload, arg.ID, arg.Version)
 	return err
