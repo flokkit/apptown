@@ -1552,8 +1552,8 @@ func (q *Queries) EnsureStanding(ctx context.Context, arg EnsureStandingParams) 
 }
 
 const establishStorageBinding = `-- name: EstablishStorageBinding :exec
-INSERT INTO deployment_storage_bindings (id, deployment_id, need, volume, data_path, declared_image, image_id, repo_digest, volume_created, volume_driver, origin, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO deployment_storage_bindings (id, deployment_id, need, volume, data_path, declared_image, image_id, repo_digest, volume_id, origin, recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type EstablishStorageBindingParams struct {
@@ -1565,8 +1565,7 @@ type EstablishStorageBindingParams struct {
 	DeclaredImage string
 	ImageID       string
 	RepoDigest    string
-	VolumeCreated string
-	VolumeDriver  string
+	VolumeID      string
 	Origin        string
 	RecordedAt    time.Time
 }
@@ -1581,8 +1580,7 @@ func (q *Queries) EstablishStorageBinding(ctx context.Context, arg EstablishStor
 		arg.DeclaredImage,
 		arg.ImageID,
 		arg.RepoDigest,
-		arg.VolumeCreated,
-		arg.VolumeDriver,
+		arg.VolumeID,
 		arg.Origin,
 		arg.RecordedAt,
 	)
@@ -6393,7 +6391,7 @@ func (q *Queries) StartInventoryReading(ctx context.Context, arg StartInventoryR
 }
 
 const storageBinding = `-- name: StorageBinding :one
-SELECT id, deployment_id, need, volume, data_path, declared_image, image_id, repo_digest, volume_created, volume_driver, origin, recorded_at FROM deployment_storage_bindings WHERE deployment_id=$1 AND need=$2 AND volume=$3
+SELECT id, deployment_id, need, volume, data_path, declared_image, image_id, repo_digest, origin, recorded_at, volume_id FROM deployment_storage_bindings WHERE deployment_id=$1 AND need=$2 AND volume=$3
 `
 
 type StorageBindingParams struct {
@@ -6414,16 +6412,15 @@ func (q *Queries) StorageBinding(ctx context.Context, arg StorageBindingParams) 
 		&i.DeclaredImage,
 		&i.ImageID,
 		&i.RepoDigest,
-		&i.VolumeCreated,
-		&i.VolumeDriver,
 		&i.Origin,
 		&i.RecordedAt,
+		&i.VolumeID,
 	)
 	return i, err
 }
 
 const storageBindings = `-- name: StorageBindings :many
-SELECT id, deployment_id, need, volume, data_path, declared_image, image_id, repo_digest, volume_created, volume_driver, origin, recorded_at FROM deployment_storage_bindings WHERE deployment_id=$1 ORDER BY need, volume
+SELECT id, deployment_id, need, volume, data_path, declared_image, image_id, repo_digest, origin, recorded_at, volume_id FROM deployment_storage_bindings WHERE deployment_id=$1 ORDER BY need, volume
 `
 
 func (q *Queries) StorageBindings(ctx context.Context, deploymentID ids.ID) ([]DeploymentStorageBinding, error) {
@@ -6444,10 +6441,9 @@ func (q *Queries) StorageBindings(ctx context.Context, deploymentID ids.ID) ([]D
 			&i.DeclaredImage,
 			&i.ImageID,
 			&i.RepoDigest,
-			&i.VolumeCreated,
-			&i.VolumeDriver,
 			&i.Origin,
 			&i.RecordedAt,
+			&i.VolumeID,
 		); err != nil {
 			return nil, err
 		}

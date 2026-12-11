@@ -28,12 +28,8 @@ func (s *Deployments) StorageOf(dep *Deployment) deploy.StorageBindings {
 	return storageRecorder{db: s.db, deployment: dep.ID, now: s.clock}
 }
 
-func storageBinding(r deploymentsql.DeploymentStorageBinding) (deploy.StorageBinding, error) {
-	created, err := time.Parse(time.RFC3339Nano, r.VolumeCreated)
-	if err != nil {
-		return deploy.StorageBinding{}, fmt.Errorf("reading storage incarnation: %w", err)
-	}
-	return deploy.StorageBinding{Need: r.Need, Volume: r.Volume, DataPath: r.DataPath, DeclaredImage: r.DeclaredImage, ImageID: r.ImageID, RepoDigest: r.RepoDigest, VolumeCreated: created, VolumeDriver: r.VolumeDriver, Origin: r.Origin}, nil
+func storageBinding(r deploymentsql.DeploymentStorageBinding) deploy.StorageBinding {
+	return deploy.StorageBinding{Need: r.Need, Volume: r.Volume, DataPath: r.DataPath, DeclaredImage: r.DeclaredImage, ImageID: r.ImageID, RepoDigest: r.RepoDigest, VolumeID: r.VolumeID, Origin: r.Origin}
 }
 
 func readStorage(ctx context.Context, q *deploymentsql.Queries, deployment ids.ID, need, volume string) (deploy.StorageBinding, bool, error) {
@@ -44,8 +40,7 @@ func readStorage(ctx context.Context, q *deploymentsql.Queries, deployment ids.I
 	if err != nil {
 		return deploy.StorageBinding{}, false, err
 	}
-	b, err := storageBinding(r)
-	return b, err == nil, err
+	return storageBinding(r), true, nil
 }
 
 func (r storageRecorder) Get(ctx context.Context, need, volume string) (deploy.StorageBinding, bool, error) {
@@ -53,12 +48,12 @@ func (r storageRecorder) Get(ctx context.Context, need, volume string) (deploy.S
 }
 
 func sameStorage(a, b deploy.StorageBinding) bool {
-	return strings.TrimRight(a.DataPath, "/") == strings.TrimRight(b.DataPath, "/") && a.Need == b.Need && a.Volume == b.Volume && a.DeclaredImage == b.DeclaredImage && a.ImageID == b.ImageID && a.RepoDigest == b.RepoDigest && a.VolumeCreated.Equal(b.VolumeCreated) && a.VolumeDriver == b.VolumeDriver
+	return strings.TrimRight(a.DataPath, "/") == strings.TrimRight(b.DataPath, "/") && a.Need == b.Need && a.Volume == b.Volume && a.DeclaredImage == b.DeclaredImage && a.ImageID == b.ImageID && a.RepoDigest == b.RepoDigest && a.VolumeID == b.VolumeID
 }
 
 func validateStorage(b deploy.StorageBinding) error {
-	if b.DataPath == "" || b.Need == "" || b.Volume == "" || b.DeclaredImage == "" || b.ImageID == "" || b.VolumeCreated.IsZero() || b.VolumeDriver == "" || (b.Origin != "created" && b.Origin != "observed" && b.Origin != "restored") {
-		return errors.New("storage binding requires observed engine and volume incarnation evidence")
+	if b.DataPath == "" || b.Need == "" || b.Volume == "" || b.DeclaredImage == "" || b.ImageID == "" || b.VolumeID == "" || (b.Origin != "created" && b.Origin != "observed" && b.Origin != "restored") {
+		return errors.New("storage binding requires observed engine and volume identity evidence")
 	}
 	return nil
 }
@@ -90,9 +85,9 @@ func establishStorageIn(ctx context.Context, tx *database.Tx, dep *Deployment, b
 		if sameStorage(old, b) {
 			return false, nil
 		}
-		return false, fmt.Errorf("the %s volume %s already has different engine or incarnation evidence", b.Need, b.Volume)
+		return false, fmt.Errorf("the %s volume %s already has different engine or volume identity evidence", b.Need, b.Volume)
 	}
-	if err := q.EstablishStorageBinding(ctx, deploymentsql.EstablishStorageBindingParams{ID: ids.New(at), DeploymentID: dep.ID, Need: b.Need, Volume: b.Volume, DataPath: b.DataPath, DeclaredImage: b.DeclaredImage, ImageID: b.ImageID, RepoDigest: b.RepoDigest, VolumeCreated: b.VolumeCreated.UTC().Format(time.RFC3339Nano), VolumeDriver: b.VolumeDriver, Origin: b.Origin, RecordedAt: at}); err != nil {
+	if err := q.EstablishStorageBinding(ctx, deploymentsql.EstablishStorageBindingParams{ID: ids.New(at), DeploymentID: dep.ID, Need: b.Need, Volume: b.Volume, DataPath: b.DataPath, DeclaredImage: b.DeclaredImage, ImageID: b.ImageID, RepoDigest: b.RepoDigest, VolumeID: b.VolumeID, Origin: b.Origin, RecordedAt: at}); err != nil {
 		return false, err
 	}
 	return true, audit.At(at).RecordIn(ctx, tx, "apptown-system", dep.ProjectID, "deployment.storage-established", dep.Name, b)
@@ -126,10 +121,7 @@ func retainStorageIn(ctx context.Context, tx *database.Tx, dep *Deployment, left
 	}
 	out := append([]deploy.Left(nil), left...)
 	for _, row := range rows {
-		b, err := storageBinding(row)
-		if err != nil {
-			return nil, err
-		}
+		b := storageBinding(row)
 		found := false
 		for i := range out {
 			if out[i].Handle["kind"] == "volume" && out[i].Handle["id"] == b.Volume {
@@ -211,7 +203,7 @@ func (r storageRestoreRecorder) Restore(ctx context.Context, source *deploy.Stor
 		}
 		at := clock.Or(r.now)().UTC()
 		target.Origin = "restored"
-		if err := q.EstablishStorageBinding(ctx, deploymentsql.EstablishStorageBindingParams{ID: ids.New(at), DeploymentID: r.deployment, Need: target.Need, Volume: target.Volume, DataPath: target.DataPath, DeclaredImage: target.DeclaredImage, ImageID: target.ImageID, RepoDigest: target.RepoDigest, VolumeCreated: target.VolumeCreated.UTC().Format(time.RFC3339Nano), VolumeDriver: target.VolumeDriver, Origin: target.Origin, RecordedAt: at}); err != nil {
+		if err := q.EstablishStorageBinding(ctx, deploymentsql.EstablishStorageBindingParams{ID: ids.New(at), DeploymentID: r.deployment, Need: target.Need, Volume: target.Volume, DataPath: target.DataPath, DeclaredImage: target.DeclaredImage, ImageID: target.ImageID, RepoDigest: target.RepoDigest, VolumeID: target.VolumeID, Origin: target.Origin, RecordedAt: at}); err != nil {
 			return false, err
 		}
 		return true, audit.At(at).RecordIn(ctx, tx, "apptown-system", dep.ProjectID, "deployment.storage-restored", dep.Name, map[string]any{"source": source, "target": target})
@@ -249,5 +241,5 @@ func (r storageRecorder) Move(ctx context.Context, from, to deploy.StorageBindin
 	return err
 }
 func sameStorageVolume(a, b deploy.StorageBinding) bool {
-	return strings.TrimRight(a.DataPath, "/") == strings.TrimRight(b.DataPath, "/") && a.VolumeCreated.Equal(b.VolumeCreated) && a.VolumeDriver == b.VolumeDriver
+	return strings.TrimRight(a.DataPath, "/") == strings.TrimRight(b.DataPath, "/") && a.VolumeID == b.VolumeID
 }

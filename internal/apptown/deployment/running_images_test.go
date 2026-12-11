@@ -1,11 +1,12 @@
 package deployment
 
 import (
-	"github.com/flokkit/apptown/internal/deploy"
-	"github.com/flokkit/apptown/internal/ids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/flokkit/apptown/internal/deploy"
+	"github.com/flokkit/apptown/internal/ids"
 )
 
 // Running-image reads use the serving attempt, not a desired bundle, and keep
@@ -56,7 +57,7 @@ func TestRunningImagesCannotJudgeABundleOfLocalImageIDs(t *testing.T) {
 	}
 	owner := w.s.Deployments.StorageOf(dep)
 	digest := "postgres@sha256:" + strings.Repeat("a", 64)
-	if err := owner.Establish(t.Context(), deploy.StorageBinding{Need: "postgres", Volume: "test-postgres", DataPath: "/data", DeclaredImage: "postgres:16.15-alpine", ImageID: "sha256:" + strings.Repeat("b", 64), RepoDigest: digest, VolumeCreated: time.Now(), VolumeDriver: "local", Origin: "observed"}); err != nil {
+	if err := owner.Establish(t.Context(), deploy.StorageBinding{Need: "postgres", Volume: "test-postgres", DataPath: "/data", DeclaredImage: "postgres:16.15-alpine", ImageID: "sha256:" + strings.Repeat("b", 64), RepoDigest: digest, VolumeID: "volume-id", Origin: "observed"}); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := w.s.RunningImages(t.Context(), w.project)

@@ -10,7 +10,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/flokkit/apptown/internal/diskspace/diskspacetest"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/flokkit/apptown/internal/deploy/appcontract"
 	"github.com/flokkit/apptown/internal/deploy/docker"
 	"github.com/flokkit/apptown/internal/deploy/docker/dockerfake"
+	"github.com/flokkit/apptown/internal/dockerlabel"
 	"github.com/flokkit/apptown/internal/ids"
 )
 
@@ -36,8 +36,7 @@ type fakeDocker struct {
 	mu                sync.Mutex
 	calls             [][]string
 	started           map[string]bool
-	volumeCreated     map[string]time.Time
-	volumeSequence    int64
+	volumeLabels      map[string]map[string]string
 	storageContainers map[string]map[string]any
 	objects           map[string]bool              // networks and volumes a create made ("network n", "volume v"), until rm
 	labels            map[string]map[string]string // a started container's --label pairs
@@ -234,12 +233,13 @@ func (f *fakeDocker) run(args ...string) ([]byte, error) {
 		case "network", "volume":
 			if len(args) > 2 && args[1] == "create" {
 				name := args[len(args)-1]
-				if args[0] == "volume" && !f.objects["volume "+name] {
-					if f.volumeCreated == nil {
-						f.volumeCreated = map[string]time.Time{}
+				if args[0] == "volume" {
+					if f.volumeLabels == nil {
+						f.volumeLabels = map[string]map[string]string{}
 					}
-					f.volumeSequence++
-					f.volumeCreated[name] = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(f.volumeSequence))
+					if !f.objects["volume "+name] {
+						f.volumeLabels[name] = readVolumeLabels(args)
+					}
 				}
 				f.objects[args[0]+" "+name] = true
 			}
@@ -315,6 +315,11 @@ func (f *fakeDocker) run(args ...string) ([]byte, error) {
 		}
 		return []byte("linux x86_64\n"), nil
 	case "network", "volume":
+		if args[0] == "volume" && strings.Contains(strings.Join(args, " "), dockerlabel.Volume) && args[1] == "inspect" {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return []byte(f.volumeLabels[args[len(args)-1]][dockerlabel.Volume] + "\n"), nil
+		}
 		if args[0] == "volume" && slices.Contains(args, "{{json .}}") {
 			name := args[len(args)-1]
 			f.mu.Lock()
@@ -322,7 +327,7 @@ func (f *fakeDocker) run(args ...string) ([]byte, error) {
 			if !f.objects["volume "+name] {
 				return []byte("No such volume: " + name), errFakeExit
 			}
-			return json.Marshal(map[string]any{"Name": name, "Driver": "local", "CreatedAt": f.volumeCreated[name]})
+			return json.Marshal(map[string]any{"Name": name, "Driver": "local", "Labels": f.volumeLabels[name]})
 		}
 		// A network or volume exists once a create made it, as the
 		// daemon answers.
@@ -602,4 +607,15 @@ func (f *fakeDocker) containerNamedLocked(ref string) string {
 		}
 	}
 	return ""
+}
+
+func readVolumeLabels(args []string) map[string]string {
+	labels := map[string]string{}
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--label" {
+			k, v, _ := strings.Cut(args[i+1], "=")
+			labels[k] = v
+		}
+	}
+	return labels
 }

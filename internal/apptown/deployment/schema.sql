@@ -361,10 +361,9 @@ CREATE TABLE IF NOT EXISTS deployment_storage_bindings (
   declared_image TEXT NOT NULL CHECK (declared_image <> ''),
   image_id TEXT NOT NULL CHECK (image_id <> ''),
   repo_digest TEXT NOT NULL DEFAULT '',
-  volume_created TEXT NOT NULL CHECK (volume_created <> ''),
-  volume_driver TEXT NOT NULL CHECK (volume_driver <> ''),
   origin TEXT NOT NULL CHECK (origin IN ('created', 'observed', 'restored')),
   recorded_at TIMESTAMPTZ NOT NULL,
+  volume_id TEXT NOT NULL DEFAULT '',
   UNIQUE (deployment_id, need, volume)
 );
 

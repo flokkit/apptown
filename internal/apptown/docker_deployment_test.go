@@ -20,6 +20,7 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/secret"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
 	"github.com/flokkit/apptown/internal/deploy/docker"
+	"github.com/flokkit/apptown/internal/dockerlabel"
 	"github.com/flokkit/apptown/internal/gitexec"
 	"github.com/flokkit/apptown/internal/ids"
 	"github.com/flokkit/apptown/internal/ids/idstest"
@@ -436,7 +437,7 @@ func TestRestoredDatabaseBindsNewStorageBeforeEngineAndImport(t *testing.T) {
 				if len(req.Args) > 0 && req.Args[0] == "run" && containerNameOf(strings.Join(req.Args, " ")) == container {
 					starts++
 					binding, ok, err := owner.Get(ctx, "postgres", volume)
-					if err != nil || !ok || binding.Origin != "restored" || binding.VolumeCreated.Equal(source.VolumeCreated) {
+					if err != nil || !ok || binding.Origin != "restored" || binding.VolumeID == source.VolumeID || binding.VolumeID != f.volumeLabels[volume][dockerlabel.Volume] {
 						t.Errorf("engine started before target binding: %+v %t %v", binding, ok, err)
 					}
 				}

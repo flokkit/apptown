@@ -141,7 +141,7 @@ func TestIntegrationPostgresMovesForwardOnItsBoundVolume(t *testing.T) {
 				newerWrote := func() string { return sql("SELECT count(*) FROM kept WHERE value='new engine wrote'") }
 				// sql-guarantee: external application rows are the engine move's preservation evidence.
 				sql("CREATE TABLE kept(value text); INSERT INTO kept VALUES ('survived')")
-				oldVolume := m.binding.VolumeCreated
+				oldVolume := m.binding.VolumeID
 				newer := svc
 				newer.Image = postgres1616
 				if failHealth {
@@ -150,7 +150,7 @@ func TestIntegrationPostgresMovesForwardOnItsBoundVolume(t *testing.T) {
 				}
 				start(newer)
 				moved = true
-				if m.binding.DeclaredImage != postgres1616 || !m.binding.VolumeCreated.Equal(oldVolume) || newStarts != 1 {
+				if m.binding.DeclaredImage != postgres1616 || m.binding.VolumeID != oldVolume || newStarts != 1 {
 					t.Fatalf("move: %+v starts=%d", m.binding, newStarts)
 				}
 				if got := dk.Text(t.Context(), "inspect", "-f", "{{.Config.Image}}", cname); got != postgres1616 {
@@ -180,7 +180,7 @@ func TestIntegrationPostgresMovesForwardOnItsBoundVolume(t *testing.T) {
 				own.log = func(f string, args ...any) { lines = append(lines, fmt.Sprintf(f, args...)) }
 				start(svc)
 				if reversible {
-					if m.binding.DeclaredImage != postgres1615 || oldStarts != 1 || !m.binding.VolumeCreated.Equal(oldVolume) {
+					if m.binding.DeclaredImage != postgres1615 || oldStarts != 1 || m.binding.VolumeID != oldVolume {
 						t.Fatalf("earlier engine did not return on its volume: %+v starts=%d", m.binding, oldStarts)
 					}
 					if _, err := waitStackHealthy(t.Context(), dk, []deploy.ServiceSpec{svc}, stack); err != nil {

@@ -140,7 +140,7 @@ func TestStandingServicesRecordWhatTheyCreate(t *testing.T) {
 			if !strings.Contains(strings.Join(h.runs[0], " "), "-v apptown-need-env-shop-main-postgres:/var/lib/postgresql/data") {
 				t.Fatalf("postgres does not keep its data in the named volume: %v", h.runs[0])
 			}
-			if !existed && !strings.Contains(strings.Join(h.created, "\n"), "volume create --label apptown.owner=env-shop-main apptown-need-env-shop-main-postgres") {
+			if !existed && !strings.Contains(strings.Join(h.created, "\n"), "volume create --label apptown.owner=env-shop-main --label apptown.volume=") {
 				t.Fatalf("the need's volume is not labelled with its stack: %v", h.created)
 			}
 		})
@@ -299,5 +299,25 @@ func TestACreatedContainerIsRecordedOnlyByItsPrintedID(t *testing.T) {
 		if got, err := createdID([]byte(out), "apptown-shop-main"); err == nil || got != "" {
 			t.Fatalf("output %q gave the identity %q", out, got)
 		}
+	}
+}
+
+func TestCreatedVolumeCarriesUniqueAppTownIdentity(t *testing.T) {
+	var identities []string
+	client := &fakeClient{reply: func(req Command) ([]byte, error) {
+		for i, arg := range req.Args {
+			if arg == "--label" && i+1 < len(req.Args) && strings.HasPrefix(req.Args[i+1], "apptown.volume=") {
+				identities = append(identities, strings.TrimPrefix(req.Args[i+1], "apptown.volume="))
+			}
+		}
+		return nil, nil
+	}}
+	for i := 0; i < 2; i++ {
+		if err := createVolume(t.Context(), Scope{Client: client}, "pg", "stack", "postgres", Ownership{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(identities) != 2 || identities[0] == identities[1] || len(identities[0]) != 36 || identities[0][14] != '7' {
+		t.Fatalf("volumes lack distinct UUIDv7 labels: %v", identities)
 	}
 }

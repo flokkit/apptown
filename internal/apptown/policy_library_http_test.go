@@ -170,6 +170,11 @@ func policyLibraryUpgradeFixture(t *testing.T) *App {
 	if _, err := a.DB.SQL().ExecContext(t.Context(), `ALTER TABLE deployments DROP COLUMN protected, DROP COLUMN protected_reason`); err != nil {
 		t.Fatal(err)
 	}
+	// sql-guarantee: recreate the old timestamp binding columns before replaying
+	// the volume-label migration; lowering the stamp alone is not an old schema.
+	if _, err := a.DB.SQL().ExecContext(t.Context(), `ALTER TABLE deployment_storage_bindings DROP COLUMN volume_id, ADD COLUMN volume_created TEXT NOT NULL CHECK (volume_created <> ''), ADD COLUMN volume_driver TEXT NOT NULL CHECK (volume_driver <> '')`); err != nil {
+		t.Fatal(err)
+	}
 	// sql-guarantee: this data-only migration needs the pre-upgrade schema stamp.
 	if _, err := a.DB.SQL().ExecContext(t.Context(), `UPDATE schema_version SET version=214`); err != nil {
 		t.Fatal(err)

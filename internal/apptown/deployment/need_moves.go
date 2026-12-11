@@ -16,10 +16,7 @@ func (s *Service) storageBindings(ctx context.Context, dep ids.ID) ([]deploy.Sto
 	}
 	out := make([]deploy.StorageBinding, 0, len(rows))
 	for _, row := range rows {
-		b, err := storageBinding(row)
-		if err != nil {
-			return nil, err
-		}
+		b := storageBinding(row)
 		out = append(out, b)
 	}
 	return out, nil

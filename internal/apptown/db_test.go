@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/flokkit/apptown/internal/deploy/docker"
 	"github.com/flokkit/apptown/internal/dockerlabel"
@@ -145,12 +144,12 @@ func TestTheBuiltInDatabaseEnvFileIsReadWholeOrRefused(t *testing.T) {
 // A matching retained volume is not fresh storage, and a receipt is required
 // before the first PostgreSQL effect, including on interrupted startup.
 func TestBuiltinStoragePreservesRecordedNativeVolumeBeforeStarting(t *testing.T) {
-	for _, state := range []string{"new", "running", "stopped", "container-lost", "missing-volume", "running-missing-volume", "running-wrong-mount", "replaced-volume", "running-replaced-volume", "foreign-volume", "unavailable-volume", "bad-receipt", "retained-files", "unreadable-files", "receipt-write-failed"} {
+	for _, state := range []string{"new", "running", "stopped", "container-lost", "missing-volume", "running-missing-volume", "running-wrong-mount", "replaced-volume", "running-replaced-volume", "foreign-volume", "unavailable-volume", "bad-receipt", "old-receipt", "missing-label", "retained-files", "unreadable-files", "receipt-write-failed"} {
 		t.Run(state, func(t *testing.T) {
 			dir := t.TempDir()
 			pgdata := filepath.Join(dir, "pgdata")
-			stamp := time.Date(2026, 10, 27, 1, 0, 0, 0, time.UTC)
-			bound := builtinStorageBinding{Version: 1, Instance: "ours", Volume: currentBuiltinDB.Volume, CreatedAt: stamp}
+
+			bound := builtinStorageBinding{Version: 2, Instance: "ours", Volume: currentBuiltinDB.Volume, VolumeID: "volume-id"}
 			recorded := state != "new" && state != "retained-files" && state != "unreadable-files" && state != "receipt-write-failed"
 			if recorded {
 				if err := os.Mkdir(pgdata, 0o700); err != nil {
@@ -159,6 +158,9 @@ func TestBuiltinStoragePreservesRecordedNativeVolumeBeforeStarting(t *testing.T)
 				raw, err := json.Marshal(bound)
 				if err != nil {
 					t.Fatal(err)
+				}
+				if state == "old-receipt" {
+					raw = []byte(`{"version":1,"instance":"ours","volume":"` + currentBuiltinDB.Volume + `","createdAt":"2026-10-27T01:00:00Z"}`)
 				}
 				if state == "bad-receipt" {
 					raw = []byte("broken")
@@ -181,9 +183,12 @@ func TestBuiltinStoragePreservesRecordedNativeVolumeBeforeStarting(t *testing.T)
 				}
 			}
 			volumeExists := recorded && !strings.Contains(state, "missing-volume")
-			v := builtinVolume{Name: currentBuiltinDB.Volume, Driver: "local", CreatedAt: stamp, Labels: map[string]string{dockerlabel.Instance: "ours"}}
+			v := builtinVolume{Name: currentBuiltinDB.Volume, Driver: "local", Labels: map[string]string{dockerlabel.Instance: "ours", dockerlabel.Volume: "volume-id"}}
 			if strings.Contains(state, "replaced-volume") {
-				v.CreatedAt = stamp.Add(time.Hour)
+				v.Labels[dockerlabel.Volume] = "replacement"
+			}
+			if state == "missing-label" {
+				delete(v.Labels, dockerlabel.Volume)
 			}
 			if state == "foreign-volume" {
 				v.Labels[dockerlabel.Instance] = "other"
@@ -235,7 +240,7 @@ func TestBuiltinStoragePreservesRecordedNativeVolumeBeforeStarting(t *testing.T)
 				if args[0] == "run" || args[0] == "start" {
 					effects = append(effects, args[0])
 					b, err := readBuiltinStorage(dir, "ours", currentBuiltinDB.Volume)
-					sawReceipt = err == nil && b != nil && b.CreatedAt.Equal(stamp)
+					sawReceipt = err == nil && b != nil && b.VolumeID == "volume-id"
 					if !sawReceipt {
 						t.Error("PostgreSQL effect preceded its durable storage record")
 					}
@@ -299,5 +304,72 @@ func TestBuiltinStorageKeepsLinuxBindAndExistingMacBind(t *testing.T) {
 				t.Fatalf("bind gained native receipt: %v", err)
 			}
 		})
+	}
+}
+
+// The offline operator step (scripts/upgrade/label-database-volumes.sh
+// --builtin) writes this version-2 receipt; its fixture test asserts the same
+// fields. The new boot path must accept it and check the ID before starting.
+func TestBuiltinBootAfterOfflineVolumeLabelling(t *testing.T) {
+	dataDir := t.TempDir()
+	const volumeID = "01a26335-50d4-76b2-80ce-7cf10295a062"
+	if err := os.MkdirAll(filepath.Join(dataDir, "pgdata"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	receipt := `{"version": 2, "instance": "ours", "volume": "pg", "volumeID": "` + volumeID + `"}`
+	if err := os.WriteFile(filepath.Join(dataDir, "pgdata", builtinStorageReceipt), []byte(receipt), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binding, err := readBuiltinStorage(dataDir, "ours", "pg")
+	if err != nil || binding == nil || binding.VolumeID != volumeID {
+		t.Fatalf("upgraded receipt: %+v %v", binding, err)
+	}
+	var state struct{ Labels map[string]map[string]string }
+	state.Labels = map[string]map[string]string{"pg": {dockerlabel.Instance: "ours", dockerlabel.Owner: "engine", dockerlabel.Volume: volumeID}}
+	started := false
+	d := newDockerFake()
+	d.SetReply(func(args []string) ([]byte, error, bool) {
+		if args[0] == "inspect" {
+			return []byte("Error: No such object: engine"), errors.New("absent"), true
+		}
+		if args[0] == "volume" && args[1] == "inspect" {
+			out, err := json.Marshal(builtinVolume{Name: "pg", Driver: "local", Labels: state.Labels["pg"]})
+			return out, err, true
+		}
+		if args[0] == "run" {
+			b, err := readBuiltinStorage(dataDir, "ours", "pg")
+			if err != nil || b.VolumeID != state.Labels["pg"][dockerlabel.Volume] {
+				t.Fatal("engine started before identity agrees")
+			}
+			started = true
+			return []byte("engine"), nil, true
+		}
+		return nil, nil, false
+	})
+	names := currentBuiltinDB
+	names.Container = "engine"
+	names.Volume = "pg"
+	_, err = ensureBuiltinDBOnOS(t.Context(), docker.Scope{Client: d}, dataDir, "postgres://db", "pw", "ours", names, func(context.Context, string) error { return nil }, "darwin")
+	if err != nil || !started {
+		t.Fatalf("labelled built-in did not boot: started=%t err=%v", started, err)
+	}
+}
+
+func TestBuiltinUnlabelledNativeVolumeNamesUpgradeBeforeStarting(t *testing.T) {
+	d := newDockerFake()
+	d.SetReply(func(args []string) ([]byte, error, bool) {
+		if args[0] == "volume" && args[1] == "inspect" {
+			return []byte(`{"Name":"pg","Driver":"local","CreatedAt":"2026-10-27T01:00:00Z","Labels":{"apptown.instance":"ours"}}`), nil, true
+		}
+		if args[0] == "run" || args[0] == "start" {
+			t.Fatal("unlabelled engine started")
+		}
+		return nil, nil, false
+	})
+	names := currentBuiltinDB
+	names.Volume = "pg"
+	_, err := prepareBuiltinStorage(t.Context(), docker.Scope{Client: d}, t.TempDir(), "ours", names, "darwin", false)
+	if err == nil || !strings.Contains(err.Error(), "Label database volumes") {
+		t.Fatalf("missing upgrade instruction: %v", err)
 	}
 }

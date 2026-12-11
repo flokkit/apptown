@@ -18,6 +18,7 @@ import (
 // The keys AppTown writes when it makes something, and reads to find it.
 const (
 	Class       = "apptown.class"       // what kind of thing it is (see the Class values)
+	Volume      = "apptown.volume"      // the AppTown-generated identity of a volume
 	Owner       = "apptown.owner"       // the stack, chat or step that owns it; removal is by owner
 	Created     = "apptown.created"     // when it was made (RFC 3339), for the reaper's age rules
 	Expires     = "apptown.expires"     // when a task's container may be removed (RFC 3339)

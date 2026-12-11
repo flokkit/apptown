@@ -1611,16 +1611,18 @@ superuser (`stepEnv`, `dependency.LocalRuntime.Steps`).
 ### Database engine and volume evidence
 
 A standing Docker need whose kind declares `keepsImage` records its actual
-immutable engine image, data mount destination and volume incarnation in `deployment_storage_bindings`.
+immutable engine image, data mount destination and volume identity in `deployment_storage_bindings`.
 Deployment owns these records separately from `deployment_owned`: knowing which
-engine may open data grants no permission to delete it. The incarnation is the
-named volume's daemon creation timestamp (preserved without rounding) and driver,
-within the deployment's target. It detects ordinary same-name replacement; it is
-not protection against a privileged administrator forging daemon state.
+engine may open data grants no permission to delete it. The identity is AppTown's
+UUIDv7 in the named volume's `apptown.volume` label,
+within the deployment's target. AppTown also checks that `apptown.owner` names
+the stack. A copy or move of Docker's data directory preserves these labels.
+The label detects ordinary same-name replacement; it is not protection against
+a privileged administrator forging daemon state.
 
 Before starting even an existing stopped engine, or removing a container to
 change configuration or limits, Docker compares the actual mount, image and
-volume incarnation with this evidence. A matching binding permits recreation
+volume identity with this evidence. A matching binding permits recreation
 without the old container, using the exact recorded image ID. The requested
 image declaration must remain unchanged. A moved mutable tag never chooses new
 engine bytes. An unavailable exact local image refuses recovery; there is no tag
@@ -1644,7 +1646,7 @@ backup and file digests before boot. Only its admitted `filling` rebuild receive
 the separate storage-transition collaborator. Every engine-data target must be
 absent before any needs start. This boot creates and inspects the targets, and the
 owner compares the source binding and records source/target provenance in the
-same transaction that establishes the new engine and incarnation. Logical import
+same transaction that establishes the new engine and volume identity. Logical import
 then runs before the application starts. Ordinary reconcile cannot make this
 transition. Physical copies additionally require the copy-time immutable engine observation
 to match the source binding, and use that exact engine. The copied need and volume
@@ -1662,7 +1664,7 @@ identity and cannot select a need's retained volume.
 
 An engine that was already running before its deployment had a binding is
 bound by the next ordinary deploy: reconcile inspects the matching existing
-container and records its actual image, mount and volume incarnation before any
+container and records its actual image, mount and volume identity before any
 writable start or container removal. Conflicting evidence refuses the deploy,
 retains the original data and requires explicit operator diagnosis.
 

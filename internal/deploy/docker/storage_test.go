@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/flokkit/apptown/internal/deploy"
+	"github.com/flokkit/apptown/internal/dockerlabel"
+	"github.com/flokkit/apptown/internal/ids"
 )
 
 type bindingMemory struct {
@@ -41,14 +44,14 @@ func (m *bindingMemory) Retire(context.Context, string, string) error {
 	return nil
 }
 
-func TestStorageAdmissionRequiresObservedEngineAndIncarnation(t *testing.T) {
+func TestStorageAdmissionRequiresObservedEngineAndVolumeLabel(t *testing.T) {
 	const stack = "env-storage-main"
 	volume := Current.NeedVolume(stack, "postgres")
 	cname := Current.Service(stack, "postgres")
 	image := "sha256:" + strings.Repeat("a", 64)
 	created := time.Date(2026, 10, 25, 1, 2, 3, 123456789, time.UTC)
 	svc := deploy.ServiceSpec{Name: "postgres", Image: "postgres:17", KeepsImage: true}
-	original := deploy.StorageBinding{DataPath: "/data", Need: svc.Name, Volume: volume, DeclaredImage: svc.Image, ImageID: image, VolumeCreated: created, VolumeDriver: "local", Origin: "created"}
+	original := deploy.StorageBinding{DataPath: "/data", Need: svc.Name, Volume: volume, DeclaredImage: svc.Image, ImageID: image, VolumeID: "volume-id", Origin: "created"}
 	for _, tc := range []struct {
 		name                     string
 		container, volume, bound bool
@@ -67,7 +70,11 @@ func TestStorageAdmissionRequiresObservedEngineAndIncarnation(t *testing.T) {
 		{name: "wrong running engine", container: true, volume: true, bound: true, change: "actual", wantError: true},
 		{name: "wrong mount", container: true, volume: true, change: "mount", wantError: true},
 		{name: "unknown volume", volume: true, change: "unreadable", wantError: true},
-		{name: "missing timestamp", volume: true, bound: true, change: "timestamp", wantError: true},
+		{name: "ctime changed", volume: true, bound: true, container: true, change: "ctime"},
+		{name: "missing label", volume: true, bound: true, change: "label", wantError: true},
+		{name: "unbound missing label", container: true, volume: true, change: "label", wantError: true},
+		{name: "unbound wrong owner", container: true, volume: true, change: "owner", wantError: true},
+		{name: "wrong owner", volume: true, bound: true, change: "owner", wantError: true},
 		{name: "lost bound volume", bound: true, wantError: true},
 		{name: "restore matching source", volume: true, bound: true, restore: true, wantError: true},
 		{name: "restore previous target", volume: true, bound: true, restore: true, wantError: true, change: "restored"},
@@ -107,14 +114,21 @@ func TestStorageAdmissionRequiresObservedEngineAndIncarnation(t *testing.T) {
 					volumeExists = true
 					return []byte(volume), nil
 				case line == "volume inspect --format {{json .}} "+volume:
+					id, owner := "volume-id", stack
 					stamp := created
+					if tc.change == "ctime" {
+						stamp = stamp.Add(time.Hour)
+					}
 					if tc.change == "incarnation" {
-						stamp = stamp.Add(time.Nanosecond)
+						id = "replacement"
 					}
-					if tc.change == "timestamp" {
-						stamp = time.Time{}
+					if tc.change == "label" {
+						id = ""
 					}
-					return json.Marshal(map[string]any{"Name": volume, "CreatedAt": stamp, "Driver": "local"})
+					if tc.change == "owner" {
+						owner = "someone-else"
+					}
+					return json.Marshal(map[string]any{"Name": volume, "CreatedAt": stamp, "Labels": map[string]string{"apptown.owner": owner, "apptown.volume": id}})
 				case tc.change == "floating" && (line == "stop "+cname || line == "rm -f "+cname):
 					return nil, nil
 				case line == "image inspect "+spec.Image:
@@ -147,6 +161,9 @@ func TestStorageAdmissionRequiresObservedEngineAndIncarnation(t *testing.T) {
 				t.Fatalf("image=%q error=%v", got, err)
 			}
 			if tc.wantError {
+				if (tc.change == "label" || tc.change == "owner") && !strings.Contains(err.Error(), "Release notes v1.0.0-rc.19, 'Label database volumes'") {
+					t.Fatalf("missing labelling instruction: %v", err)
+				}
 				if m.writes != 0 {
 					t.Fatal("refusal established evidence")
 				}
@@ -158,8 +175,8 @@ func TestStorageAdmissionRequiresObservedEngineAndIncarnation(t *testing.T) {
 			if tc.change == "floating" && (m.binding.DeclaredImage != spec.Image || m.writes != 1) {
 				t.Fatalf("floating binding not moved: %+v", m)
 			}
-			if !m.binding.VolumeCreated.Equal(created) {
-				t.Fatalf("incarnation precision lost: %s", m.binding.VolumeCreated)
+			if m.binding.VolumeID != "volume-id" {
+				t.Fatalf("volume identity changed: %s", m.binding.VolumeID)
 			}
 			if !tc.bound && m.writes != 1 {
 				t.Fatal("new evidence not recorded")
@@ -263,7 +280,7 @@ func TestNewStoragePullsEngineBeforeCreatingVolume(t *testing.T) {
 					}
 					return json.Marshal(map[string]string{"Id": image})
 				case line == "volume inspect --format {{json .}} "+volume:
-					return json.Marshal(map[string]any{"Name": volume, "CreatedAt": time.Date(2026, 10, 25, 0, 0, 0, 1, time.UTC), "Driver": "local"})
+					return json.Marshal(map[string]any{"Name": volume, "CreatedAt": time.Date(2026, 10, 25, 0, 0, 0, 1, time.UTC), "Labels": map[string]string{"apptown.owner": stack, "apptown.volume": "volume-id"}})
 				case len(req.Args) > 0 && req.Args[0] == "run":
 					if !m.found || m.binding.ImageID != image || !strings.Contains(line, svc.Image) {
 						t.Fatal("engine started before immutable binding")
@@ -343,15 +360,14 @@ func TestReversibleFloatingRequestKeepsBoundBuild(t *testing.T) {
 			const stack = "floating-return"
 			image := "sha256:" + strings.Repeat("a", 64)
 			volume := Current.NeedVolume(stack, "postgres")
-			created := time.Now().UTC()
-			binding := deploy.StorageBinding{Need: "postgres", Volume: volume, DataPath: "/data", DeclaredImage: "postgres:16.16-alpine", ImageID: image, VolumeCreated: created, VolumeDriver: "local"}
+			binding := deploy.StorageBinding{Need: "postgres", Volume: volume, DataPath: "/data", DeclaredImage: "postgres:16.16-alpine", ImageID: image, VolumeID: "volume-id"}
 			m := &bindingMemory{binding: binding, found: true}
 			client := &fakeClient{reply: func(req Command) ([]byte, error) {
 				switch strings.Join(req.Args, " ") {
 				case "volume inspect " + volume:
 					return []byte("[]"), nil
 				case "volume inspect --format {{json .}} " + volume:
-					return json.Marshal(map[string]any{"Name": volume, "CreatedAt": created, "Driver": "local"})
+					return json.Marshal(map[string]any{"Name": volume, "CreatedAt": "2026-10-25T00:00:00Z", "Labels": map[string]string{"apptown.owner": stack, "apptown.volume": "volume-id"}})
 				case "image inspect " + requested:
 					return []byte("[]"), nil
 				case "image inspect --format {{json .}} " + requested, "image inspect --format {{json .}} " + binding.DeclaredImage:
@@ -368,5 +384,92 @@ func TestReversibleFloatingRequestKeepsBoundBuild(t *testing.T) {
 				t.Fatalf("image=%s binding=%+v writes=%d err=%v", got, m.binding, m.writes, err)
 			}
 		})
+	}
+}
+
+// A create records the daemon's label, including its UUIDv7, before any engine
+// uses it. No time reported by Docker participates in this binding.
+func TestNewStorageRecordsTheGeneratedVolumeLabel(t *testing.T) {
+	const stack = "new-labelled-storage"
+	const volume = "apptown-need-new-labelled-storage-postgres"
+	image := "sha256:" + strings.Repeat("a", 64)
+	labels := map[string]string{}
+	m := &bindingMemory{}
+	client := &fakeClient{reply: func(req Command) ([]byte, error) {
+		args := req.Args
+		line := strings.Join(args, " ")
+		switch {
+		case line == "volume inspect "+volume:
+			return []byte("Error: No such volume: " + volume), errors.New("absent")
+		case strings.HasPrefix(line, "volume create "):
+			for i := 0; i+1 < len(args); i++ {
+				if args[i] == "--label" {
+					k, v, _ := strings.Cut(args[i+1], "=")
+					labels[k] = v
+				}
+			}
+			return []byte(volume), nil
+		case line == "volume inspect --format {{json .}} "+volume:
+			return json.Marshal(map[string]any{"Name": volume, "Labels": labels})
+		case strings.HasPrefix(line, "image inspect --format"):
+			return json.Marshal(map[string]string{"Id": image})
+		case strings.HasPrefix(line, "image inspect "):
+			return nil, nil
+		}
+		return nil, fmt.Errorf("unexpected command: %s", line)
+	}}
+	_, err := bindService(t.Context(), Scope{Client: client}, stack, "engine", "/data", deploy.ServiceSpec{Name: "postgres", Image: "postgres:17"}, false, Ownership{storage: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := ids.Parse(labels[dockerlabel.Volume])
+	if err != nil || id.IsZero() || id[6]>>4 != 7 || labels[dockerlabel.Owner] != stack || m.binding.VolumeID != id.String() {
+		t.Fatalf("label and binding: %v %+v %v", labels, m.binding, err)
+	}
+}
+
+// Admission runs in the real standing-service path, before a stopped engine
+// can be started and before a missing engine can be created.
+func TestStandingServiceRefusesVolumeLabelBeforeAnyEngineWrite(t *testing.T) {
+	for _, present := range []bool{false, true} {
+		for _, bad := range []string{"missing", "owner", "replacement"} {
+			t.Run(fmt.Sprintf("container=%t/%s", present, bad), func(t *testing.T) {
+				const stack = "label-refusal"
+				svc := deploy.ServiceSpec{Name: "postgres", Image: "postgres:17", KeepsImage: true}
+				volume, cname := Current.NeedVolume(stack, svc.Name), Current.Service(stack, svc.Name)
+				objects := []string{"volume " + volume, "network " + Current.Network(stack)}
+				if present {
+					objects = append(objects, "container "+cname)
+				}
+				h := newOwnedHost(objects...)
+				m := &bindingMemory{found: true, binding: deploy.StorageBinding{Need: svc.Name, Volume: volume, DataPath: "/data", DeclaredImage: svc.Image, ImageID: "sha256:" + strings.Repeat("a", 64), VolumeID: "recorded"}}
+				client := &fakeClient{reply: func(req Command) ([]byte, error) {
+					line := strings.Join(req.Args, " ")
+					if req.Args[0] == "start" || req.Args[0] == "create" || req.Args[0] == "run" {
+						t.Fatalf("engine write before admission: %s", line)
+					}
+					if line == "volume inspect --format {{json .}} "+volume {
+						labels := map[string]string{dockerlabel.Owner: stack, dockerlabel.Volume: "recorded"}
+						switch bad {
+						case "missing":
+							delete(labels, dockerlabel.Volume)
+						case "owner":
+							labels[dockerlabel.Owner] = "another-stack"
+						case "replacement":
+							labels[dockerlabel.Volume] = "replacement"
+						}
+						return json.Marshal(map[string]any{"Name": volume, "CreatedAt": "2026-10-25T00:00:00Z", "Driver": "local", "Labels": labels})
+					}
+					return h.reply(req)
+				}}
+				_, err := EnsureStandingServices(t.Context(), Scope{Client: client}, stack, []deploy.ServiceSpec{svc}, "production", Ownership{storage: m, Needs: map[string]string{svc.Name: "/data"}})
+				if err == nil {
+					t.Fatal("invalid volume admitted")
+				}
+				if len(h.runs) != 0 || len(h.removed) != 0 || len(h.created) != 0 || m.writes != 0 {
+					t.Fatalf("refusal had effects: %+v", h)
+				}
+			})
+		}
 	}
 }

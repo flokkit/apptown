@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/flokkit/apptown/internal/deploy"
+	"github.com/flokkit/apptown/internal/dockerlabel"
 	"github.com/flokkit/apptown/internal/imageline"
 )
 
@@ -24,19 +25,25 @@ func inspectStorage(ctx context.Context, dk Scope, dst any, args ...string) erro
 	return nil
 }
 
-func volumeIncarnation(ctx context.Context, dk Scope, volume string) (time.Time, string, error) {
+// UnlabelledVolume is the refusal for a data volume without this stack's
+// AppTown identity label. Every reader of a volume's identity returns it, so
+// the person always sees the one-time step that labels older volumes.
+func UnlabelledVolume(volume string) error {
+	return fmt.Errorf("volume %s has no AppTown volume label; it was made before labelled volumes or outside AppTown. Release notes v1.0.0-rc.19, 'Label database volumes', say how to label it.", volume)
+}
+
+func volumeIdentity(ctx context.Context, dk Scope, volume, stackID string) (string, error) {
 	var v struct {
-		Name      string
-		CreatedAt time.Time
-		Driver    string
+		Name   string
+		Labels map[string]string
 	}
 	if err := inspectStorage(ctx, dk, &v, "volume", "inspect", "--format", "{{json .}}", volume); err != nil {
-		return time.Time{}, "", err
+		return "", err
 	}
-	if v.Name != volume || v.CreatedAt.IsZero() || v.Driver == "" {
-		return time.Time{}, "", fmt.Errorf("volume %s has no complete incarnation evidence", volume)
+	if v.Name != volume || v.Labels[dockerlabel.Owner] != stackID || v.Labels[dockerlabel.Volume] == "" {
+		return "", UnlabelledVolume(volume)
 	}
-	return v.CreatedAt.UTC(), v.Driver, nil
+	return v.Labels[dockerlabel.Volume], nil
 }
 
 func imageEvidence(ctx context.Context, dk Scope, image string) (string, string, error) {
@@ -102,7 +109,7 @@ func bindService(ctx context.Context, dk Scope, stackID, cname, path string, svc
 			return "", err
 		}
 	}
-	created, driver, err := volumeIncarnation(ctx, dk, volume)
+	volumeID, err := volumeIdentity(ctx, dk, volume, stackID)
 	if err != nil {
 		return "", err
 	}
@@ -127,8 +134,8 @@ func bindService(ctx context.Context, dk Scope, stackID, cname, path string, svc
 		}
 	}
 	if found && own.restoreStorage == nil {
-		if !sameDataPath(binding.DataPath, path) || !binding.VolumeCreated.Equal(created) || binding.VolumeDriver != driver {
-			return "", fmt.Errorf("the %s service's engine declaration or volume incarnation differs from its storage binding", svc.Name)
+		if !sameDataPath(binding.DataPath, path) || binding.VolumeID != volumeID {
+			return "", fmt.Errorf("the %s service's engine declaration or volume identity differs from its storage binding", svc.Name)
 		}
 		if binding.DeclaredImage != svc.Image {
 			line, le := imageline.Parse(svc.Line, imageline.Line)
@@ -178,7 +185,7 @@ func bindService(ctx context.Context, dk Scope, stackID, cname, path string, svc
 		old := binding
 		source = &old
 	}
-	binding = deploy.StorageBinding{Need: svc.Name, Volume: volume, DataPath: path, DeclaredImage: svc.Image, ImageID: id, RepoDigest: digest, VolumeCreated: created, VolumeDriver: driver, Origin: "created"}
+	binding = deploy.StorageBinding{Need: svc.Name, Volume: volume, DataPath: path, DeclaredImage: svc.Image, ImageID: id, RepoDigest: digest, VolumeID: volumeID, Origin: "created"}
 	if own.restoreStorage != nil {
 		if err := own.restoreStorage.Restore(ctx, source, binding); err != nil {
 			return "", err
@@ -256,7 +263,7 @@ func resolveNewEngine(ctx context.Context, dk Scope, image string) (string, stri
 func observeExistingStorage(ctx context.Context, dk Scope, stackID, path string, svc deploy.ServiceSpec, current *deploy.StorageBinding) (deploy.StorageBinding, error) {
 	volume := Current.NeedVolume(stackID, svc.Name)
 	fail := func(err error) (deploy.StorageBinding, error) { return deploy.StorageBinding{}, err }
-	created, driver, err := volumeIncarnation(ctx, dk, volume)
+	volumeID, err := volumeIdentity(ctx, dk, volume, stackID)
 	if err != nil {
 		return fail(err)
 	}
@@ -278,7 +285,7 @@ func observeExistingStorage(ctx context.Context, dk Scope, stackID, path string,
 		return fail(fmt.Errorf("the %s container does not witness its expected data volume and image", svc.Name))
 	}
 	if current != nil {
-		if !sameDataPath(current.DataPath, path) || current.Need != svc.Name || current.Volume != volume || current.DeclaredImage != svc.Image || current.ImageID != actual.Image || !current.VolumeCreated.Equal(created) || current.VolumeDriver != driver {
+		if !sameDataPath(current.DataPath, path) || current.Need != svc.Name || current.Volume != volume || current.DeclaredImage != svc.Image || current.ImageID != actual.Image || current.VolumeID != volumeID {
 			return fail(fmt.Errorf("the %s container conflicts with its storage binding", svc.Name))
 		}
 	} else if actual.Config.Image != svc.Image {
@@ -294,7 +301,7 @@ func observeExistingStorage(ctx context.Context, dk Scope, stackID, path string,
 	if current != nil {
 		return *current, nil
 	}
-	return deploy.StorageBinding{Need: svc.Name, Volume: volume, DataPath: path, DeclaredImage: svc.Image, ImageID: id, RepoDigest: digest, VolumeCreated: created, VolumeDriver: driver, Origin: "observed"}, nil
+	return deploy.StorageBinding{Need: svc.Name, Volume: volume, DataPath: path, DeclaredImage: svc.Image, ImageID: id, RepoDigest: digest, VolumeID: volumeID, Origin: "observed"}, nil
 }
 
 func sameDataPath(a, b string) bool {
