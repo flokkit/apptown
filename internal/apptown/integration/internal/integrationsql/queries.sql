@@ -132,7 +132,14 @@ SELECT r.payload FROM integration_readings r JOIN integrations i ON i.id=r.id AN
 -- name: SaveBindingHealth :exec
 INSERT INTO integration_readings (id, version, payload)
 SELECT i.id, i.version, sqlc.arg(payload) FROM integrations i WHERE i.id=sqlc.arg(id) AND i.version=sqlc.arg(version)
-ON CONFLICT(id) DO UPDATE SET version=excluded.version, payload=excluded.payload;
+ON CONFLICT(id) DO UPDATE SET version=excluded.version,
+-- A concurrent connection probe cannot clear a deletion refusal. Saving new
+-- settings changes the version and permits cleanup to try again.
+payload=CASE WHEN integration_readings.version=excluded.version
+  AND integration_readings.payload ? 'registryCleanupFailure'
+  AND NOT (excluded.payload ? 'registryCleanupFailure')
+THEN excluded.payload || jsonb_build_object('registryCleanupFailure', integration_readings.payload->'registryCleanupFailure')
+ELSE excluded.payload END;
 
 -- name: ResourceReading :one
 SELECT identity,payload FROM integration_resource_readings WHERE project_id=$1 AND capability=$2;

@@ -368,6 +368,9 @@ func TestTheWorkerTrimsItsBuildCacheToTheBudget(t *testing.T) {
 	t.Parallel()
 	binary, _ := sweepDocker(t)
 	(&worker.Server{ToolVersions: stock.Versions(), State: t.TempDir(), Docker: binary}).TrimBuildCache(context.Background())
+	if got := binary.commands("image"); len(got) != 1 || got[0] != "image prune -f --filter label=apptown.built" {
+		t.Fatalf("pruned with %v", got)
+	}
 	if got := binary.commands("builder"); len(got) != 1 || got[0] != "builder prune -f --keep-storage "+docker.BuildCacheBudget {
 		t.Fatalf("trimmed with %v", got)
 	}

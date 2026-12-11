@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,7 +83,35 @@ func BuildAgentImage(ctx context.Context, dk dockercli.Scope, dir string) (strin
 		}
 		return "", fmt.Errorf("building %s: %w\n%s", image, err, tail)
 	}
+	if err := removeSupersededAgentImages(ctx, dk, image); err != nil {
+		log.Printf("removing superseded agent images: %v", err)
+	}
 	return image, nil
+}
+
+// Docker's ancestor filter includes stopped containers. Check before removing
+// tags too: Docker can untag a multiply tagged image even when it is in use.
+func removeSupersededAgentImages(ctx context.Context, dk dockercli.Scope, current string) error {
+	refs, err := dk.List(ctx, "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "--filter", "reference=apptown-agent:*", "--filter", "reference=forge-agent:*")
+	if err != nil {
+		return err
+	}
+	for _, ref := range refs {
+		if ref == current || (!strings.HasPrefix(ref, "apptown-agent:") && !strings.HasPrefix(ref, "forge-agent:")) {
+			continue
+		}
+		users, err := dk.List(ctx, "ps", "-aq", "--filter", "ancestor="+ref)
+		if err != nil {
+			return err
+		}
+		if len(users) != 0 {
+			continue
+		}
+		if err := dk.RemoveUnusedImage(ctx, ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DockerImages answers whether the worker's Docker has an image, and its

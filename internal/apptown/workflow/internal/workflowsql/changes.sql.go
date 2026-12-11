@@ -258,6 +258,24 @@ func (q *Queries) ChangeByID(ctx context.Context, arg ChangeByIDParams) (Change,
 	return i, err
 }
 
+const changeClosed = `-- name: ChangeClosed :one
+SELECT EXISTS(SELECT 1 FROM changes WHERE project_id=$1 AND id=$2
+AND state=ANY($3::text[]) AND NOT purge_pending)::boolean
+`
+
+type ChangeClosedParams struct {
+	ProjectID    ids.ID
+	ID           ids.ID
+	ClosedStates []string
+}
+
+func (q *Queries) ChangeClosed(ctx context.Context, arg ChangeClosedParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, changeClosed, arg.ProjectID, arg.ID, pq.Array(arg.ClosedStates))
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const changeForUpdate = `-- name: ChangeForUpdate :one
 SELECT id, project_id, number, type, title, body, run_id, state, branch, base_sha, landed_sha, external_ref, summary, provenance, title_ownership, created_at, closed_at, target_adoption_id, acceptance_json, expected_revision, adopted_revision, target_candidate_json, edit_revision, opened_by, opened_by_principal, opened_by_via, request_met, request_gap, closed_as, chat_request, request_summary, request_gap_quote, automated, purge_pending, automated_origin FROM changes WHERE id=$1 AND ($2::uuid IS NULL OR project_id=$2) FOR UPDATE
 `

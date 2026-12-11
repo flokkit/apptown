@@ -23,6 +23,20 @@ Integrations row and each target page show the last pass. The Jobs page shows
 the scheduled pass; the audit record lists what it deleted, left, or could not
 check. If AppTown cannot read the keep sets, it deletes nothing.
 
+The daily pass also removes scratch builds tagged `change-<id>-part-…` or
+`change-<id>-init-…` after the change lands or is abandoned. It deletes a
+manifest only when every tag on it belongs to a closed change in that project
+and no recorded release bundle (released or not yet) or deployment names its
+digest. A manifest shared with a release, run or open change stays, including
+its change tags: the hub deletes by digest, so deleting it would remove every
+tag. This scratch cleanup is
+separate from the configured release-expiry policy above.
+
+If the hub refuses scratch-image deletion, its integration health reports the
+failure and scratch cleanup pauses. Enable deletion and allow it for AppTown's
+credential, then change and save the hub's settings to permit another attempt. Connection
+checks cannot clear this failure.
+
 Deleting a manifest does not itself reclaim its stored layers. You configure
 the hub registry's garbage collection. A registry that refuses deletion keeps
 its space; AppTown reports that refusal. Registry-side lifecycle policies are

@@ -764,10 +764,14 @@ func (s *Server) deletePreviewImages(w http.ResponseWriter, r *http.Request) {
 
 // TrimBuildCache keeps this worker's build cache within AppTown's budget,
 // as AppTown keeps its own (docker.TrimBuildCache): the previews and
-// release builds it runs fill it, and nothing else trims it.
+// release builds it runs fill it, and nothing else trims it. It also prunes
+// dangling images AppTown built on this daemon.
 func (s *Server) TrimBuildCache(ctx context.Context) {
 	if s.Docker == nil {
 		return
+	}
+	if err := docker.PruneBuiltImages(ctx, docker.Scope{Client: s.Docker}); err != nil {
+		log.Printf("pruning built images: %v", err)
 	}
 	if err := docker.TrimBuildCache(ctx, docker.Scope{Client: s.Docker}); err != nil {
 		log.Printf("trimming the build cache: %v", err)

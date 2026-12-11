@@ -59,6 +59,17 @@ its own `deploy/apptown-agent` and named by that context's content
 than mix; `GET /v1/agent-image` reports its name and labels. `Reach` reports
 which registries the worker can reach.
 
+After building a new agent image, the worker removes older `apptown-agent` and
+`forge-agent` tags that no container uses. Running and stopped containers keep
+their images. All worker daemon builds use `dockerbuild`, which adds
+`apptown.built`: the agent image, conformance/check images through
+`execution.Runner.PrepareImage`, and preview/release images through Docker's
+builder. Builds inside a task's private daemon use the same label; their daemon
+and storage go with the task. The worker's existing per-minute cache trim also
+prunes dangling images carrying that label and keeps unused build cache within
+`docker.BuildCacheBudget`. This sweep runs on the worker even when AppTown has
+no local Docker.
+
 A task's inputs (`task_io.go`) are blobs AppTown sent, checked against
 their bounds by the blobs' own sizes before anything is created (AppTown
 asks, `POST /v1/inputs/check`, before it uploads a source, so a refusal

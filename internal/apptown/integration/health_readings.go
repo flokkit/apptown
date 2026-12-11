@@ -147,6 +147,10 @@ func (s *Service) RecordedHealths(ctx context.Context, bindings []Binding, uses 
 				h.Detail = "The last check is more than six hours old. An administrator can test this connection."
 			}
 		}
+		if h.RegistryCleanupFailure != "" {
+			h.OK, h.StateLabel, h.LastResult, h.Expired = false, HealthFailed, HealthFailed, false
+			h.Detail = h.RegistryCleanupFailure
+		}
 		out[b.Name] = h
 	}
 	return out, nil

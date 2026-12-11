@@ -288,6 +288,7 @@ func (s *Service) retainImages(ctx context.Context) (ImageRetentionResult, error
 	}
 	if hubName != "" {
 		result.Stores = append(result.Stores, s.trimHub(ctx, hubName, snapshot.bundles, hubKeep)...)
+		result.Stores = append(result.Stores, s.trimClosedChangeImages(ctx, hubName)...)
 	}
 	return result, s.recordImageRetention(ctx, result)
 }
@@ -337,6 +338,7 @@ func (s *Service) trimHub(ctx context.Context, name string, bundles []*ReleaseBu
 	}
 	return results
 }
+
 func (s *Service) recordImageRetention(ctx context.Context, result ImageRetentionResult) error {
 	return audit.At(result.At).Record(ctx, s.db, "apptown-system", ids.Nil, "images.retained", "instance", result)
 }
