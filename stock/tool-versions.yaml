@@ -43,7 +43,7 @@ tools:
     "3.9": {version: 3.9.16}
   # renovate: datasource=dotnet-version depName=dotnet-runtime versioning=semver
   dotnet:
-    "10": {version: 10.0.15, label: ".NET 10 (LTS)"}
+    "10": {version: 10.0.16, label: ".NET 10 (LTS)"}
   # renovate: datasource=ruby-version depName=ruby versioning=ruby
   ruby:
     "3.4": {version: 3.4.13}
