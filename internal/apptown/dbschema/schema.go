@@ -1068,6 +1068,7 @@ FROM (
     LIMIT 1) d ON true)
 WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(v.checks_json) c WHERE c->>'evaluator' = 'tool' AND c->'appliesTo' = '["repository"]'::jsonb)`,
 	}},
+	{n: 250, note: "identify database volumes by AppTown label", stmts: []string{`ALTER TABLE deployment_storage_bindings ADD COLUMN volume_id TEXT NOT NULL DEFAULT '', DROP COLUMN volume_created, DROP COLUMN volume_driver`}},
 }
 
 // latestSchemaVersion is the number a fresh database is stamped with.

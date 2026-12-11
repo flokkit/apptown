@@ -6,7 +6,9 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/flokkit/apptown/internal/clock"
 	"github.com/flokkit/apptown/internal/dockerlabel"
+	"github.com/flokkit/apptown/internal/ids"
 
 	"github.com/flokkit/apptown/internal/deploy"
 	"github.com/flokkit/apptown/internal/strs"
@@ -126,7 +128,7 @@ func ensureVolume(ctx context.Context, dk Scope, volume, stackID, need string, o
 
 // createVolume follows a successful absence observation under deployment serialization.
 func createVolume(ctx context.Context, dk Scope, volume, stackID, need string, own Ownership) error {
-	if out, err := dk.Run(ctx, append(append(append([]string{"volume", "create", "--label", dockerlabel.Owner + "=" + stackID}, dk.instanceLabel()...), own.info...), volume)...); err != nil {
+	if out, err := dk.Run(ctx, append(append(append([]string{"volume", "create", "--label", dockerlabel.Owner + "=" + stackID, "--label", dockerlabel.Volume + "=" + ids.New(clock.Or(dk.Now)()).String()}, dk.instanceLabel()...), own.info...), volume)...); err != nil {
 		return fmt.Errorf("volume create %s: %v: %s", volume, err, strings.TrimSpace(string(out)))
 	}
 	return own.created(deploy.Owned{Kind: "volume", ID: volume, Data: true, Need: need})

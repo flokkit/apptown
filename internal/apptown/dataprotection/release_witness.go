@@ -13,6 +13,7 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/deployment"
 	"github.com/flokkit/apptown/internal/containerresult"
 	"github.com/flokkit/apptown/internal/deploy/docker"
+	"github.com/flokkit/apptown/internal/dockerlabel"
 	"github.com/flokkit/apptown/internal/ids"
 )
 
@@ -80,7 +81,7 @@ func (w *releaseWitness) CopyOutcome() CopyOutcome {
 type needFacts struct {
 	need, container, path, measure string
 	mount                          docker.DataMount
-	created                        string           // the volume's creation time; "" for a bind mount
+	volumeID                       string           // the volume's AppTown label; "" for a bind mount
 	measures                       map[string]int64 // nil when not measured
 }
 
@@ -199,7 +200,7 @@ func (s *Service) readNeeds(ctx context.Context, w *releaseWitness, dep *deploym
 		if !there {
 			continue
 		}
-		if f.mount, f.created, err = storageOf(ctx, dk, f.container, f.path); err != nil {
+		if f.mount, f.volumeID, err = storageOf(ctx, dk, f.container, f.path); err != nil {
 			return fmt.Errorf("the %s service: %v", need, err)
 		}
 		if f.measure == "" {
@@ -212,18 +213,21 @@ func (s *Service) readNeeds(ctx context.Context, w *releaseWitness, dep *deploym
 	return nil
 }
 
-// storageOf is where a need service keeps its data, and when that volume
-// was made ("" for a bind mount).
+// storageOf is where a need service keeps its data, and its volume identity ("" for a bind mount).
 func storageOf(ctx context.Context, dk docker.Scope, container, path string) (docker.DataMount, string, error) {
 	m, err := docker.DataMountAt(ctx, dk, container, path)
 	if err != nil || m.Volume == "" {
 		return m, "", err
 	}
-	out, err := dk.Run(ctx, "volume", "inspect", "-f", "{{.CreatedAt}}", m.Volume)
+	out, err := dk.Run(ctx, "volume", "inspect", "-f", fmt.Sprintf(`{{index .Labels %q}}`, dockerlabel.Volume), m.Volume)
 	if err != nil {
 		return m, "", fmt.Errorf("reading volume %s: %v: %s", m.Volume, err, strings.TrimSpace(string(out)))
 	}
-	return m, strings.TrimSpace(string(out)), nil
+	id := strings.TrimSpace(string(out))
+	if id == "" || id == "<no value>" {
+		return m, "", docker.UnlabelledVolume(m.Volume)
+	}
+	return m, id, nil
 }
 
 // measureNeed runs a need's declared measure in its service and reads its
@@ -270,12 +274,12 @@ func (w *releaseWitness) After(ctx context.Context, declared []string) (problems
 			notes = append(notes, "the "+f.need+" need is no longer declared, so its data is not compared")
 			continue
 		}
-		mount, created, err := storageOf(ctx, w.dk, f.container, f.path)
+		mount, volumeID, err := storageOf(ctx, w.dk, f.container, f.path)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("where the %s need keeps its data could not be read after the release: %v", f.need, err))
 			continue
 		}
-		moved := mount.Spec() != f.mount.Spec() || created != f.created
+		moved := mount.Spec() != f.mount.Spec() || volumeID != f.volumeID
 		if moved && w.synthetic && mount.Volume != "" {
 			// A deliberate reset: synthetic data, now on storage made
 			// during this release. Nothing else makes a need new storage.
@@ -283,7 +287,7 @@ func (w *releaseWitness) After(ctx context.Context, declared []string) (problems
 			continue
 		}
 		if moved {
-			problems = append(problems, fmt.Sprintf("the %s need's data was on %s and is now on %s", f.need, describeStorage(f.mount, f.created), describeStorage(mount, created)))
+			problems = append(problems, fmt.Sprintf("the %s need's data was on %s and is now on %s", f.need, describeStorage(f.mount, f.volumeID), describeStorage(mount, volumeID)))
 			continue
 		}
 		if f.measures == nil {
@@ -330,10 +334,10 @@ func floorOf(k string) int64 {
 	return 1
 }
 
-func describeStorage(m docker.DataMount, created string) string {
+func describeStorage(m docker.DataMount, volumeID string) string {
 	switch {
-	case m.Volume != "" && created != "":
-		return fmt.Sprintf("volume %s (made %s)", m.Volume, created)
+	case m.Volume != "" && volumeID != "":
+		return fmt.Sprintf("volume %s (AppTown ID %s)", m.Volume, volumeID)
 	case m.Volume != "":
 		return "volume " + m.Volume
 	case m.Bind != "":

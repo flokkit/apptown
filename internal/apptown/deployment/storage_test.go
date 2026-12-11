@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/flokkit/apptown/internal/database"
 	"github.com/flokkit/apptown/internal/dbtest"
@@ -27,7 +26,7 @@ func TestStorageBindingPreservesEvidenceAndRefusesConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := s.Deployments.StorageOf(dep)
-	b := deploy.StorageBinding{DataPath: "/data", Need: "postgres", Volume: "recorded-volume", DeclaredImage: "postgres:17", ImageID: "sha256:" + strings.Repeat("a", 64), VolumeCreated: time.Date(2026, 10, 25, 1, 2, 3, 123456789, time.UTC), VolumeDriver: "local", Origin: "observed"}
+	b := deploy.StorageBinding{DataPath: "/data", Need: "postgres", Volume: "recorded-volume", DeclaredImage: "postgres:17", ImageID: "sha256:" + strings.Repeat("a", 64), VolumeID: "volume-id", Origin: "observed"}
 	if _, found, err := owner.Get(ctx, b.Need, b.Volume); err != nil || found {
 		t.Fatalf("absent: found=%t err=%v", found, err)
 	}
@@ -49,7 +48,7 @@ func TestStorageBindingPreservesEvidenceAndRefusesConflicts(t *testing.T) {
 		t.Fatalf("round trip: %+v found=%t err=%v", got, found, err)
 	}
 	changed := b
-	changed.VolumeCreated = changed.VolumeCreated.Add(time.Nanosecond)
+	changed.VolumeID += "-replacement"
 	if err := owner.Establish(ctx, changed); err == nil {
 		t.Fatal("same-name replacement overwrote evidence")
 	}
@@ -83,7 +82,7 @@ func TestStorageConcurrentEstablishmentAndRestoreTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := storageRecorder{db: db, deployment: dep.ID}
-	b := deploy.StorageBinding{DataPath: "/data", Need: "postgres", Volume: "database", DeclaredImage: "postgres:17", ImageID: "sha256:" + strings.Repeat("a", 64), VolumeCreated: time.Date(2026, 10, 25, 0, 0, 0, 1, time.UTC), VolumeDriver: "local", Origin: "observed"}
+	b := deploy.StorageBinding{DataPath: "/data", Need: "postgres", Volume: "database", DeclaredImage: "postgres:17", ImageID: "sha256:" + strings.Repeat("a", 64), VolumeID: "volume-id", Origin: "observed"}
 	var wg sync.WaitGroup
 	outcomes := make(chan error, 2)
 	for i := 0; i < 2; i++ {
@@ -91,7 +90,7 @@ func TestStorageConcurrentEstablishmentAndRestoreTransition(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			candidate := b
-			candidate.VolumeCreated = candidate.VolumeCreated.Add(time.Duration(i))
+			candidate.VolumeID += string(rune('a' + i))
 			outcomes <- r.Establish(ctx, candidate)
 		}(i)
 	}
@@ -111,7 +110,7 @@ func TestStorageConcurrentEstablishmentAndRestoreTransition(t *testing.T) {
 		t.Fatalf("source: found=%t err=%v", found, err)
 	}
 	restored := source
-	restored.VolumeCreated = source.VolumeCreated.Add(time.Hour)
+	restored.VolumeID = "restored-id"
 	restore := storageRestoreRecorder{storageRecorder: r, needs: map[string]deploy.StorageCopy{"postgres": {}}}
 	if err := restore.Restore(ctx, &source, restored); err == nil {
 		t.Fatal("ordinary deployment was allowed to transition for restore")

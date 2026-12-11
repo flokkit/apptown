@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/flokkit/apptown/internal/apptown/deployment/internal/deploymentsql"
-	"github.com/flokkit/apptown/internal/apptown/identity"
-	"github.com/flokkit/apptown/internal/apptown/project"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/flokkit/apptown/internal/apptown/deployment/internal/deploymentsql"
+	"github.com/flokkit/apptown/internal/apptown/identity"
+	"github.com/flokkit/apptown/internal/apptown/project"
 
 	"github.com/flokkit/apptown/internal/access"
 	"github.com/flokkit/apptown/internal/deploy"
@@ -257,7 +258,7 @@ func TestReleaseCopiesBeforeEngineMoveAndRecordsAHealthFailure(t *testing.T) {
 			}
 			copy := &backupBeforeRelease{complete: complete}
 			p.s.release.Data = copy
-			binding := deploy.StorageBinding{Need: "postgres", Volume: "pg", DataPath: "/var/lib/postgresql/data", DeclaredImage: "postgres:" + from + "-alpine", ImageID: "old", RepoDigest: "postgres@sha256:" + strings.Repeat("a", 64), VolumeCreated: time.Now().UTC(), VolumeDriver: "local", Origin: "created"}
+			binding := deploy.StorageBinding{Need: "postgres", Volume: "pg", DataPath: "/var/lib/postgresql/data", DeclaredImage: "postgres:" + from + "-alpine", ImageID: "old", RepoDigest: "postgres@sha256:" + strings.Repeat("a", 64), VolumeID: "volume-id", Origin: "created"}
 			storage := p.s.Deployments.StorageOf(dep)
 			if err := storage.Establish(t.Context(), binding); err != nil {
 				t.Fatal(err)

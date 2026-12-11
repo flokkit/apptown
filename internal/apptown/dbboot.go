@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/flokkit/apptown/internal/apptown/datalayout"
+	"github.com/flokkit/apptown/internal/clock"
 	"github.com/flokkit/apptown/internal/dockerlabel"
+	"github.com/flokkit/apptown/internal/ids"
 
 	"github.com/flokkit/apptown/internal/database"
 	"github.com/flokkit/apptown/internal/deploy/docker"
@@ -325,18 +327,17 @@ func (b BuiltinDatabase) Ensure(ctx context.Context) (string, error) {
 const builtinStorageReceipt = ".apptown-docker-volume"
 
 type builtinStorageBinding struct {
-	Version   int       `json:"version"`
-	Instance  string    `json:"instance"`
-	Volume    string    `json:"volume"`
-	CreatedAt time.Time `json:"createdAt"`
+	Version  int    `json:"version"`
+	Instance string `json:"instance"`
+	Volume   string `json:"volume"`
+	VolumeID string `json:"volumeID"`
 }
 
 type builtinVolume struct {
-	Name      string
-	CreatedAt time.Time
-	Driver    string
-	Options   map[string]string
-	Labels    map[string]string
+	Name    string
+	Driver  string
+	Options map[string]string
+	Labels  map[string]string
 }
 
 func readBuiltinStorage(dataDir, instance, volume string) (*builtinStorageBinding, error) {
@@ -351,8 +352,8 @@ func readBuiltinStorage(dataDir, instance, volume string) (*builtinStorageBindin
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return nil, fmt.Errorf("reading database storage receipt: %w", err)
 	}
-	if b.Version != 1 || b.Instance != instance || b.Volume != volume || b.CreatedAt.IsZero() {
-		return nil, errors.New("database storage receipt does not match this installation; preserve it and recover the recorded database")
+	if b.Version != 2 || b.Instance != instance || b.Volume != volume || b.VolumeID == "" {
+		return nil, errors.New("database storage receipt does not match this installation; Release notes v1.0.0-rc.19, 'Label database volumes', say how to label it.")
 	}
 	return &b, nil
 }
@@ -390,13 +391,16 @@ func emptyBuiltinDirectory(dir string) error {
 }
 
 func bindBuiltinStorage(dataDir, instance string, v builtinVolume, prior *builtinStorageBinding) error {
-	if v.Driver != "local" || len(v.Options) != 0 || v.CreatedAt.IsZero() {
+	if v.Driver != "local" || len(v.Options) != 0 {
 		return errors.New("database volume is not an observed Docker-native local volume; preserve it and recover its storage configuration")
 	}
-	b := builtinStorageBinding{Version: 1, Instance: instance, Volume: v.Name, CreatedAt: v.CreatedAt.UTC()}
+	if v.Labels[dockerlabel.Volume] == "" {
+		return docker.UnlabelledVolume(v.Name)
+	}
+	b := builtinStorageBinding{Version: 2, Instance: instance, Volume: v.Name, VolumeID: v.Labels[dockerlabel.Volume]}
 	dir := filepath.Join(dataDir, "pgdata")
 	if prior != nil {
-		if prior.Volume != b.Volume || !prior.CreatedAt.Equal(b.CreatedAt) {
+		if prior.Volume != b.Volume || prior.VolumeID != b.VolumeID {
 			return errors.New("the recorded database volume was replaced; preserve the storage receipt and recover the original database")
 		}
 	} else {
@@ -422,7 +426,7 @@ func bindBuiltinStorage(dataDir, instance string, v builtinVolume, prior *builti
 			if err != nil {
 				return err
 			}
-			if found == nil || !found.CreatedAt.Equal(b.CreatedAt) {
+			if found == nil || found.VolumeID != b.VolumeID {
 				return errors.New("database storage changed while recording it; inspect the stored receipt before starting")
 			}
 		}
@@ -459,7 +463,7 @@ func prepareBuiltinStorage(ctx context.Context, dk docker.Scope, dataDir, instan
 			}
 			args = append(args, "--opt", "type=none", "--opt", "o=bind", "--opt", "device="+pgdata)
 		}
-		args = append(args, "--label", dockerlabel.Class+"=infra", "--label", dockerlabel.Owner+"="+names.Container, "--label", dockerlabel.Instance+"="+instance, names.Volume)
+		args = append(args, "--label", dockerlabel.Volume+"="+ids.New(clock.Or(dk.Now)()).String(), "--label", dockerlabel.Class+"=infra", "--label", dockerlabel.Owner+"="+names.Container, "--label", dockerlabel.Instance+"="+instance, names.Volume)
 		if _, err := dk.Run(ctx, args...); err != nil {
 			return "", fmt.Errorf("creating the database volume: %w", err)
 		}

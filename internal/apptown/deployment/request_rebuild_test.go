@@ -164,7 +164,7 @@ func TestNeedLineAvailabilityUsesTheServingDeclarationAndForwardVersion(t *testi
 				reading.tag = "postgres:16.14-alpine"
 			}
 			w.s.env.images = reading
-			if err := w.s.Deployments.StorageOf(dep).Establish(t.Context(), deploy.StorageBinding{Need: "postgres", Volume: "pg", DataPath: "/data", DeclaredImage: bound, ImageID: "local", RepoDigest: "postgres@" + digest, VolumeCreated: time.Now(), VolumeDriver: "local", Origin: "observed"}); err != nil {
+			if err := w.s.Deployments.StorageOf(dep).Establish(t.Context(), deploy.StorageBinding{Need: "postgres", Volume: "pg", DataPath: "/data", DeclaredImage: bound, ImageID: "local", RepoDigest: "postgres@" + digest, VolumeID: "volume-id", Origin: "observed"}); err != nil {
 				t.Fatal(err)
 			}
 			reasons, err := w.s.NeedsBehind(t.Context(), dep)

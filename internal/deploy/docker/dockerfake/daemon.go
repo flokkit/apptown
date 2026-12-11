@@ -21,6 +21,7 @@ import (
 	"github.com/flokkit/apptown/internal/containerresult/containerresulttest"
 	"github.com/flokkit/apptown/internal/deploy/docker"
 	"github.com/flokkit/apptown/internal/diskspace/diskspacetest"
+	"github.com/flokkit/apptown/internal/dockerlabel"
 )
 
 type Daemon struct {
@@ -29,8 +30,7 @@ type Daemon struct {
 	commands          [][]string
 	running           map[string]bool
 	volumes           map[string]bool
-	volumeCreated     map[string]time.Time
-	volumeSequence    int64
+	volumeLabels      map[string]map[string]string
 	storageContainers map[string]map[string]any
 	stopped           map[string]bool // stopped by a command, still present
 	restarts          map[string]int  // Docker's restart-policy counter
@@ -543,6 +543,12 @@ func (d *Daemon) Run(_ context.Context, _ string, req docker.Command) ([]byte, e
 			if d.volumes == nil {
 				d.volumes = map[string]bool{}
 			}
+			if d.volumeLabels == nil {
+				d.volumeLabels = map[string]map[string]string{}
+			}
+			if !d.volumes[name] {
+				d.volumeLabels[name] = readVolumeLabels(args)
+			}
 			d.setVolume(name, true)
 			return []byte(name + "\n"), nil
 		case "inspect", "rm":
@@ -552,8 +558,11 @@ func (d *Daemon) Run(_ context.Context, _ string, req docker.Command) ([]byte, e
 			if args[1] == "rm" {
 				d.setVolume(name, false)
 			}
+			if args[1] == "inspect" && strings.Contains(strings.Join(args, " "), dockerlabel.Volume) {
+				return []byte(d.volumeLabels[name][dockerlabel.Volume] + "\n"), nil
+			}
 			if args[1] == "inspect" && slices.Contains(args, "{{json .}}") {
-				return json.Marshal(map[string]any{"Name": name, "Driver": "local", "CreatedAt": d.volumeCreated[name]})
+				return json.Marshal(map[string]any{"Name": name, "Driver": "local", "Labels": d.volumeLabels[name]})
 			}
 			return nil, nil
 		}
@@ -872,21 +881,14 @@ func dfLines(total, free int64) string {
 // IsDiskRead identifies this daemon's disk commands, including completed reads.
 func (d *Daemon) IsDiskRead(args []string) bool { return d.diskResults.IsRead(args) }
 
-// setVolume changes incarnation only when an absent volume is created.
+// setVolume forgets labels when a volume is removed.
 func (d *Daemon) setVolume(name string, exists bool) {
 	if d.volumes == nil {
 		d.volumes = map[string]bool{}
 	}
-	if d.volumeCreated == nil {
-		d.volumeCreated = map[string]time.Time{}
-	}
-	if exists && !d.volumes[name] {
-		d.volumeSequence++
-		d.volumeCreated[name] = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(d.volumeSequence))
-	}
 	d.volumes[name] = exists
 	if !exists {
-		delete(d.volumeCreated, name)
+		delete(d.volumeLabels, name)
 	}
 }
 
@@ -959,4 +961,15 @@ type Disk interface {
 	Owns([]string) bool
 	IsRead([]string) bool
 	SetAnswer(func() (int, []byte, string))
+}
+
+func readVolumeLabels(args []string) map[string]string {
+	labels := map[string]string{}
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--label" {
+			k, v, _ := strings.Cut(args[i+1], "=")
+			labels[k] = v
+		}
+	}
+	return labels
 }

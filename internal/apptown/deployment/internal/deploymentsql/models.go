@@ -138,10 +138,9 @@ type DeploymentStorageBinding struct {
 	DeclaredImage string
 	ImageID       string
 	RepoDigest    string
-	VolumeCreated string
-	VolumeDriver  string
 	Origin        string
 	RecordedAt    time.Time
+	VolumeID      string
 }
 
 type NeedInstance struct {

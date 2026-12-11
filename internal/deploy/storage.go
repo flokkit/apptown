@@ -2,21 +2,19 @@ package deploy
 
 import (
 	"context"
-	"time"
 )
 
 // StorageBinding is observed evidence of the engine that may open one volume.
 // It does not grant ownership of the volume or permission to delete it.
 type StorageBinding struct {
-	Need          string    `json:"need"`
-	Volume        string    `json:"volume"`
-	DataPath      string    `json:"dataPath"`
-	DeclaredImage string    `json:"declaredImage"`
-	ImageID       string    `json:"imageID"`
-	RepoDigest    string    `json:"repoDigest,omitempty"`
-	VolumeCreated time.Time `json:"volumeCreated"`
-	VolumeDriver  string    `json:"volumeDriver"`
-	Origin        string    `json:"origin"`
+	Need          string `json:"need"`
+	Volume        string `json:"volume"`
+	DataPath      string `json:"dataPath"`
+	DeclaredImage string `json:"declaredImage"`
+	ImageID       string `json:"imageID"`
+	RepoDigest    string `json:"repoDigest,omitempty"`
+	VolumeID      string `json:"volumeID"`
+	Origin        string `json:"origin"`
 }
 
 // StorageBindings records evidence before an engine can write. Establish is

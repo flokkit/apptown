@@ -382,9 +382,10 @@ func TestRunDeployReusesStandingNeeds(t *testing.T) {
 	}
 	local.Image = reading.Image()
 	f.markStartedAs(pg, local.Spec())
-	// The previous engine actually has its declared data volume and mount.
+	// The previous engine actually has its declared data volume and mount,
+	// labelled as AppTown labels the volumes it creates.
 	volume := names.NeedVolume("postgres")
-	if _, err := f.Run(t.Context(), "", docker.Command{Args: []string{"volume", "create", volume}}); err != nil {
+	if _, err := f.Run(t.Context(), "", docker.Command{Args: []string{"volume", "create", "--label", dockerlabel.Owner + "=" + names.Stack(), "--label", dockerlabel.Volume + "=volume-id", volume}}); err != nil {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
@@ -1206,7 +1207,7 @@ func builtinDBDaemon(label *string) *dockerfake.Daemon {
 			if !exists {
 				return []byte("Error response from daemon: get " + currentBuiltinDB.Volume + ": no such volume"), errors.New("exit status 1"), true
 			}
-			v := builtinVolume{Name: currentBuiltinDB.Volume, Driver: "local", CreatedAt: time.Date(2026, 10, 27, 1, 0, 0, 0, time.UTC), Labels: map[string]string{dockerlabel.Instance: owner}}
+			v := builtinVolume{Name: currentBuiltinDB.Volume, Driver: "local", Labels: map[string]string{dockerlabel.Instance: owner, dockerlabel.Volume: "volume-id"}}
 			if device != "" {
 				v.Options = map[string]string{"type": "none", "o": "bind", "device": device}
 			}
