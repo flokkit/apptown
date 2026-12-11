@@ -72,8 +72,8 @@ assent. A digest identifies content; it is not its author's authority.
 - **Moves, splits and consolidations** keep their records' identities instead
   of a renumbering map built by every owner.
 - **Backups and exports** read elsewhere still name the records they are about.
-- **Witness, do not assert.** "Change 293" is ambiguous once it leaves its
-  forge; a UUID is not.
+- **Records name what they are about.** "Change 293" is ambiguous once it
+  leaves its forge; a UUID is not.
 
 New tables follow the rule from the start; a schema test refuses an integer
 identity.
