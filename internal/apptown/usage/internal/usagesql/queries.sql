@@ -100,3 +100,8 @@ FROM token_usage WHERE step_id=ANY(sqlc.arg(step_ids)::uuid[]) GROUP BY step_id;
 
 -- name: RetainsAutomatedWork :one
 SELECT EXISTS(SELECT 1 FROM token_usage WHERE run_id=ANY(sqlc.arg(run_ids)::uuid[]) OR root_run_id=ANY(sqlc.arg(run_ids)::uuid[]));
+
+-- name: BindingSpend :one
+SELECT COALESCE(sum(cost_micros),0)::bigint AS cost_micros,
+ count(*) FILTER (WHERE incomplete<>'' OR unpriced>0 OR pending_until IS NOT NULL)::bigint AS unknown
+FROM token_usage WHERE provider=sqlc.arg(provider) AND at>=sqlc.arg(since) AND at<sqlc.arg(until);

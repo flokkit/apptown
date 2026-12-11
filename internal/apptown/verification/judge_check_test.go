@@ -3,6 +3,7 @@ package verification
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/integration"
 	"github.com/flokkit/apptown/internal/apptown/model"
 	"github.com/flokkit/apptown/internal/apptown/modelcall"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/secret"
 	"github.com/flokkit/apptown/internal/apptown/usage"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
@@ -436,7 +438,7 @@ func TestGuidanceAndFleetInvokeOneAgentSessionPerCheck(t *testing.T) {
 		t.Fatalf("fleet sessions=%d results=%+v", d.starts, got)
 	}
 	a := Guidance{evaluator: e, selection: selectionWithDefault(t, d.db, "fixture/judge")}
-	receipts, _, _ := a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
+	receipts, _, _, _ := a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
 	if len(receipts) != 2 || d.starts != 2 || receipts[0].AgentEvidence == nil || !receipts[0].AgentEvidence.Reused {
 		t.Fatalf("guidance did not reuse the exact fleet input: %+v; sessions=%d", receipts, d.starts)
 	}
@@ -469,7 +471,7 @@ func TestUnavailableGuidanceAgentRecordsAppTownInability(t *testing.T) {
 	d.fail = true
 	a := Guidance{evaluator: NewEvaluator(nil, nil, stock.Versions()).WithCheckJudge(j), selection: selectionWithDefault(t, d.db, "fixture/judge")}
 	checks := []conformance.DeclaredCheck{{Block: in.Rubric.Namespace, Version: in.Rubric.Version, Check: in.Rubric.Declaration}}
-	receipts, _, _ := a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
+	receipts, _, _, _ := a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
 	if len(receipts) != 1 || receipts[0].Verdict != workflow.VerdictCannotAssess || !receipts[0].AppTownFault || receipts[0].Gates == nil || *receipts[0].Gates {
 		t.Fatalf("unavailable AI became candidate fault: %+v", receipts)
 	}
@@ -525,7 +527,7 @@ func TestGuidanceTaskWithoutInferenceRetainsAppTownInability(t *testing.T) {
 	d.noInference = true
 	a := Guidance{evaluator: NewEvaluator(nil, nil, stock.Versions()).WithCheckJudge(j), selection: selectionWithDefault(t, d.db, "fixture/judge")}
 	checks := []conformance.DeclaredCheck{{Block: in.Rubric.Namespace, Version: in.Rubric.Version, Check: in.Rubric.Declaration}}
-	receipts, _, _ := a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
+	receipts, _, _, _ := a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
 	if len(receipts) != 1 || !receipts[0].AppTownFault || receipts[0].AgentEvidence == nil || !receipts[0].AgentEvidence.AppTownFault || !strings.Contains(receipts[0].Detail, "no observed inference requests") {
 		t.Fatalf("task that never called a provider lost execution failure: %+v", receipts)
 	}
@@ -643,4 +645,42 @@ func TestJudgeCapacityWaitPrecedesItsSessionAndFullTimeCap(t *testing.T) {
 			t.Fatalf("check lost its cap: %+v", spec.Admission)
 		}
 	}
+}
+
+// The real isolated judge and evaluator preserve the shared resource identity;
+// a reason string alone would make the enclosing step an ordinary failure.
+func TestFailedChecksBindingStartsNothingAndKeepsTypedBlock(t *testing.T) {
+	t.Parallel()
+	j, d, pid := fixtureCheckJudge(t)
+	in := fixtureInvocation(t, pid)
+	owner := integration.NewService(d.db, integration.Dependencies{})
+	b, err := owner.Bindings.ByName(t.Context(), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = owner.MarkFailed(t.Context(), b.ID, b.Version, "out of credit", "judge"); err != nil {
+		t.Fatal(err)
+	}
+	j.Capacity.Resources = &resources.Service{Bindings: owner}
+	e := NewEvaluator(nil, nil, stock.Versions()).WithCheckJudge(j)
+	a := Guidance{evaluator: e, selection: selectionWithDefault(t, d.db, "fixture/judge")}
+	checks := []conformance.DeclaredCheck{{Block: in.Rubric.Namespace, Version: in.Rubric.Version, Check: in.Rubric.Declaration}}
+	_, _, _, err = a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
+	var blocked *resources.Blocked
+	if !errors.As(err, &blocked) || blocked.Resource != resources.Binding("fixture") || d.starts != 0 || len(d.specs) != 0 {
+		t.Fatalf("blocked checks ran or lost identity: %v starts=%d specs=%d", err, d.starts, len(d.specs))
+	}
+	if _, err = owner.TestSaved(t.Context(), "fixture", checkRecoveryReading{}); err != nil {
+		t.Fatal(err)
+	}
+	results, _, _, err := a.runLLMChecklist(t.Context(), workflow.Source{ProjectID: pid}, checks, checked{Repo: in.Repository, Commit: in.Commit})
+	if err != nil || len(results) != 1 || d.starts != 1 || results[0].Verdict != workflow.VerdictPass {
+		t.Fatalf("recovered check: %+v %v starts=%d", results, err, d.starts)
+	}
+}
+
+type checkRecoveryReading struct{}
+
+func (checkRecoveryReading) CheckBinding(context.Context, integration.Binding) integration.Health {
+	return integration.Health{OK: true}.At(time.Now())
 }

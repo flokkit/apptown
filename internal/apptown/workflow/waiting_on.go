@@ -26,7 +26,7 @@ type slotQueue struct {
 // NeedsPerson is conservative: unrecognised attention never disappears into upkeep.
 func (w WaitingOn) NeedsPerson() bool {
 	switch w.Kind {
-	case "work", "chat", "queued", "closed":
+	case "work", "chat", "queued", "closed", "resource":
 		return false
 	default:
 		return true
@@ -119,6 +119,18 @@ func waitingOn(ch *Change, d *RunSnapshot) (w WaitingOn) {
 			a.goingLive = true
 		}
 	}
+	if a.holdingStep != nil {
+		var e struct {
+			BlockedOn *struct {
+				Resource struct{ Kind, Name string }
+				Cause    string
+				Title    string
+			} `json:"blockedOn"`
+		}
+		if json.Unmarshal(a.holdingStep.evidence, &e) == nil && e.BlockedOn != nil {
+			w.Kind = "resource"
+		}
+	}
 	w = sayWaitingOn(w, a, ch)
 	return w
 }
@@ -135,6 +147,29 @@ func sayWaitingOn(w WaitingOn, a Activity, ch *Change) WaitingOn {
 		if ch.State == ChangeAbandoned {
 			w.Says, w.Tone = ch.State.Label(ch.ClosedAs), "neutral"
 		}
+	case "resource":
+		var e struct {
+			BlockedOn struct {
+				Resource struct{ Kind, Name string }
+				Cause    string
+				Title    string
+			} `json:"blockedOn"`
+		}
+		if a.holdingStep != nil {
+			if err := json.Unmarshal(a.holdingStep.evidence, &e); err != nil {
+				return unknownWaitingOn()
+			}
+		}
+		title := e.BlockedOn.Title
+		if title == "" {
+			title = e.BlockedOn.Resource.Name
+		}
+		if e.BlockedOn.Resource.Kind == "worker disk" {
+			title = "Worker disk"
+		} else if title == "openrouter" {
+			title = "OpenRouter"
+		}
+		w.Says, w.Tone = "waiting · "+title+" "+e.BlockedOn.Cause, "warn"
 	case "check":
 		w.Tone = "bad"
 		if w.Checks > 1 {

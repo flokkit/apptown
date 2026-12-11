@@ -77,7 +77,7 @@ func makeTrue(n int) []bool {
 
 func TestWaitingOnNeedsPersonKeepsEveryAttentionKind(t *testing.T) {
 	t.Parallel()
-	kinds := map[string]bool{"person": true, "check": true, "approval": true, "ready": true, "unknown": true, "work": false, "chat": false, "queued": false, "closed": false, "future-kind": true}
+	kinds := map[string]bool{"person": true, "check": true, "approval": true, "ready": true, "unknown": true, "resource": false, "work": false, "chat": false, "queued": false, "closed": false, "future-kind": true}
 	file, err := parser.ParseFile(token.NewFileSet(), "waiting_on.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)

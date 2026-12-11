@@ -18,6 +18,7 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/inference"
 	"github.com/flokkit/apptown/internal/apptown/model"
 	"github.com/flokkit/apptown/internal/apptown/modelcall"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/scm"
 	"github.com/flokkit/apptown/internal/check"
 	"github.com/flokkit/apptown/internal/clock"
@@ -47,6 +48,7 @@ type checkInvocation struct {
 }
 
 type CheckResult struct {
+	Blocked     *resources.Blocked  `json:"blocked,omitempty"`
 	Verdict     check.Verdict       `json:"verdict"`
 	Evidence    check.AgentEvidence `json:"evidence"`
 	Reason      string              `json:"reason,omitempty"`
@@ -181,9 +183,17 @@ func (j *CheckJudge) JudgeCheck(ctx context.Context, item check.Item, call model
 	release, err := acquireCheckSlot(ctx, j.Capacity, model.BindingOfPattern(in.Call.Model), sessionID)
 	if err != nil {
 		result.Reason = err.Error()
+		errors.As(err, &result.Blocked)
 		return
 	}
 	defer release()
+	defer func() {
+		if !result.assessed() {
+			if err := j.Capacity.Resources.Require(context.WithoutCancel(ctx), resources.Binding(model.BindingOfPattern(in.Call.Model))); err != nil {
+				errors.As(err, &result.Blocked)
+			}
+		}
+	}()
 	keyTask := "check-" + sessionID.String()
 	for {
 		if err := ctx.Err(); err != nil {
@@ -193,6 +203,7 @@ func (j *CheckJudge) JudgeCheck(ctx context.Context, item check.Item, call model
 		_, admitted, err := j.Driver.Admit(ctx, keyTask)
 		if err != nil {
 			result.Reason = err.Error()
+			errors.As(j.Capacity.Resources.WorkerFailure(err), &result.Blocked)
 			return
 		}
 		if admitted {
@@ -284,6 +295,9 @@ func (j *CheckJudge) JudgeCheck(ctx context.Context, item check.Item, call model
 			err = runCtx.Err()
 			break
 		}
+	}
+	if err != nil {
+		errors.As(j.Capacity.Resources.WorkerFailure(err), &result.Blocked)
 	}
 	ref := execution.TaskRef{Key: keyTask, ProviderID: obs.ID}
 	// Even an unanswered Ensure may have created the task. Always stop and

@@ -11,22 +11,32 @@ import (
 // has a check for the kind and ran it; CheckedAt is the server's time when
 // it did. A kind with no check has empty OK and Detail; NotSetUp can name
 // what is missing. Neither state is evidence that a connection works.
+type ProviderUsage struct {
+	Usage float64   `json:"usage"`
+	At    time.Time `json:"at"`
+	Key   string    `json:"key"`
+}
+
 type Health struct {
-	RegistryCleanupFailure string       `json:"registryCleanupFailure,omitempty"`
-	FreshnessHelp          string       `json:"freshnessHelp"`
-	LastGood               *Health      `json:"lastGood,omitempty"`
-	FailedAt               string       `json:"failedAt,omitempty"`
-	Failure                string       `json:"failure,omitempty"`
-	Automatic              bool         `json:"automatic"`
-	LastResult             HealthStatus `json:"lastResult,omitempty"`
-	Expired                bool         `json:"expired,omitempty"`
-	Stale                  bool         `json:"stale,omitempty"`
-	NotSetUp               bool         `json:"-"`
-	StateLabel             HealthStatus `json:"stateLabel"`
-	OK                     bool         `json:"ok"`
-	Detail                 string       `json:"detail"`
-	Checked                bool         `json:"checked"`
-	CheckedAt              string       `json:"checkedAt,omitempty"`
+	RegistryCleanupFailure string         `json:"registryCleanupFailure,omitempty"`
+	ProviderUsage          *ProviderUsage `json:"providerUsage,omitempty"`
+	LowCredit              bool           `json:"lowCredit,omitempty"`
+	Warning                string         `json:"warning,omitempty"`
+	FailedModel            string         `json:"failedModel,omitempty"`
+	FreshnessHelp          string         `json:"freshnessHelp"`
+	LastGood               *Health        `json:"lastGood,omitempty"`
+	FailedAt               string         `json:"failedAt,omitempty"`
+	Failure                string         `json:"failure,omitempty"`
+	Automatic              bool           `json:"automatic"`
+	LastResult             HealthStatus   `json:"lastResult,omitempty"`
+	Expired                bool           `json:"expired,omitempty"`
+	Stale                  bool           `json:"stale,omitempty"`
+	NotSetUp               bool           `json:"-"`
+	StateLabel             HealthStatus   `json:"stateLabel"`
+	OK                     bool           `json:"ok"`
+	Detail                 string         `json:"detail"`
+	Checked                bool           `json:"checked"`
+	CheckedAt              string         `json:"checkedAt,omitempty"`
 }
 
 // At is the reading as one AppTown took at the given time.
@@ -35,7 +45,7 @@ func (h Health) At(at time.Time) Health {
 		return h.ForDisplay()
 	}
 	h.Checked = true
-	h.CheckedAt = at.UTC().Format(time.RFC3339)
+	h.CheckedAt = at.UTC().Format(time.RFC3339Nano)
 	return h.ForDisplay()
 }
 

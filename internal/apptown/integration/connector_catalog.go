@@ -147,6 +147,7 @@ func ConnectorCatalog() []ConnectorSpec {
 				{Key: "model", Label: "Default model", Type: "string", Help: "For built-in providers, choose a default from Enabled models. Custom endpoints can browse their live catalog. Curate concrete IDs when using selectors in model slots."},
 				{Key: "concurrency", Label: "Calls at once", Type: "number", Placeholder: "8", Help: "How many steps this backend serves at the same time: a GPU box its stream count, a hosted API what its plan allows. Empty = 8 for a hosted provider, 1 for a custom endpoint. Steps beyond it wait their turn here, not at the server."},
 				{Key: "secretEnv", Label: "Credentials", Type: "secretRef", Help: "Secret references used by AppTown inference proxy for built-in providers; never injected into agent containers."},
+				{Key: "balanceKeyFrom", Label: "OpenRouter management key", Type: "secretRef", Help: "Optional secret used to read account credit. Without it, credit is not known."},
 				{Key: "models", Label: "Enabled models", Type: "modelList", Help: "Curated list offered to model-slot selectors as <binding>/<id>. Discovery pulls the provider's live catalog."},
 				{Key: "baseUrl", Label: "Base URL", Type: "string", Placeholder: "https://my-inference-host/v1", Help: "For CUSTOM OpenAI-compatible endpoints (LM Studio, vLLM…). Leave empty for built-in providers."},
 				{Key: "api", Label: "API dialect", Type: "select", Options: ",openai-completions,openai-responses,anthropic-messages", Help: "Custom endpoints only."},

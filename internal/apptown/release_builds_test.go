@@ -10,15 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/flokkit/apptown/internal/access"
-	"github.com/flokkit/apptown/internal/apptown/conformance"
-	"github.com/flokkit/apptown/internal/apptown/identity"
-	"github.com/flokkit/apptown/internal/apptown/imagelines"
-	"github.com/flokkit/apptown/internal/apptown/schema"
-	"github.com/flokkit/apptown/internal/apptown/verification"
-	"github.com/flokkit/apptown/internal/check"
-	"github.com/flokkit/apptown/internal/imageline"
-	"github.com/flokkit/apptown/stock"
 	"io"
 	"io/fs"
 	"log"
@@ -35,6 +26,16 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/flokkit/apptown/internal/access"
+	"github.com/flokkit/apptown/internal/apptown/conformance"
+	"github.com/flokkit/apptown/internal/apptown/identity"
+	"github.com/flokkit/apptown/internal/apptown/imagelines"
+	"github.com/flokkit/apptown/internal/apptown/schema"
+	"github.com/flokkit/apptown/internal/apptown/verification"
+	"github.com/flokkit/apptown/internal/check"
+	"github.com/flokkit/apptown/internal/imageline"
+	"github.com/flokkit/apptown/stock"
 
 	"github.com/flokkit/apptown/internal/database"
 	"github.com/flokkit/apptown/internal/ids"
@@ -153,10 +154,11 @@ func imageLayout(t *testing.T, platform, content string) layoutFiles {
 // releaseRegistry is the project's container registry: it answers only its
 // credential, and can be made unavailable.
 type releaseRegistry struct {
-	host        string
-	user, token string
-	unavailable atomic.Bool
-	refusing    atomic.Bool // answers every credential as wrong
+	host          string
+	user, token   string
+	unavailable   atomic.Bool
+	refuseUploads atomic.Bool
+	refusing      atomic.Bool // answers every credential as wrong
 	// onRequest, if set, sees each request before it is answered.
 	onRequest atomic.Pointer[func(*http.Request)]
 }
@@ -182,6 +184,14 @@ func newRegistry(t *testing.T, user, token string) *releaseRegistry {
 		if u, p, ok := req.BasicAuth(); !ok || u != r.user || p != r.token || r.refusing.Load() {
 			w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
 			http.Error(w, `{"errors":[{"code":"UNAUTHORIZED","message":"authentication required"}]}`, http.StatusUnauthorized)
+			return
+		}
+		if r.refuseUploads.Load() && req.Method == http.MethodPost && strings.Contains(req.URL.Path, "/blobs/uploads/") {
+			w.WriteHeader(http.StatusInsufficientStorage)
+			return
+		}
+		if req.Method == http.MethodDelete && strings.Contains(req.URL.Path, "/blobs/uploads/") {
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		inner.ServeHTTP(w, req)
@@ -2521,4 +2531,63 @@ func (r *releaseNeedReadings) Answer(ctx context.Context, ref string, scope imag
 		return r.testImageResolver.Answer(ctx, ref, scope)
 	}
 	return imagelines.Reading{Answer: imageline.Answer{Tag: "postgres:" + r.tag + "-alpine", Digest: "sha256:" + strings.Repeat(r.digest, 64)}, ReadAt: time.Now()}, nil
+}
+
+// A refused destination upload blocks the actual build step durably. A restart
+// does not reclassify the settled block as interrupted publication; the ordinary
+// saved connection check resumes it through Work's guarded retry.
+func TestRegistryRecoveryResumesABlockedBuildAfterRestart(t *testing.T) {
+	// This fixture redirects HTTPS to its own in-memory registry only.
+	// Changing the default transport requires a serial test.
+	w := newReleaseWorld(t, nil)
+	w.mainOn(t, w.lab)
+	run, id := w.landingRun(t)
+	w.registry.refuseUploads.Store(true)
+	if err := w.a.Work.ExecuteStep(w.a.asEngine(t.Context()), id); err != nil {
+		t.Fatal(err)
+	}
+	step := w.step(t, id)
+	if step.Status != workflow.StatusError || !strings.Contains(string(step.Evidence), "blockedOn") || !strings.Contains(string(step.Evidence), "507") {
+		t.Fatalf("upload did not block: %s %s", step.Status, step.Evidence)
+	}
+	if len(w.worker.requests()) != 1 {
+		t.Fatal("unexpected build count")
+	}
+	w.restart(t)
+	step = w.step(t, id)
+	if step.Status != workflow.StatusError || !strings.Contains(string(step.Evidence), "blockedOn") || strings.Contains(string(step.Evidence), workflow.EndedByRestart) {
+		t.Fatalf("restart changed block: %s %s", step.Status, step.Evidence)
+	}
+	if len(w.worker.requests()) != 1 {
+		t.Fatal("restart repeated the blocked build")
+	}
+	w.registry.refuseUploads.Store(false)
+	original := http.DefaultTransport
+	http.DefaultTransport = registryRecoveryTransport{host: w.registry.host, base: original}
+	defer func() { http.DefaultTransport = original }()
+	h, err := w.a.Integrations.TestSaved(t.Context(), "hub", connectorHealthFor(w.a))
+	if err != nil || !h.OK {
+		t.Fatalf("registry did not recover: %+v %v", h, err)
+	}
+	awaitStep(t, w.a, id, workflow.StatusPass)
+	bundle, err := w.a.Deployment.Bundles.OfRun(t.Context(), idstest.N(1), run.ID)
+	if err != nil || bundle == nil || bundle.BuiltFrom.Attempt != 2 || len(w.worker.requests()) != 2 {
+		t.Fatalf("recovery did not rebuild and publish: %+v %v builds=%d", bundle, err, len(w.worker.requests()))
+	}
+}
+
+type registryRecoveryTransport struct {
+	host string
+	base http.RoundTripper
+}
+
+func (t registryRecoveryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host == t.host && r.URL.Scheme == "https" {
+		copy := r.Clone(r.Context())
+		u := *r.URL
+		u.Scheme = "http"
+		copy.URL = &u
+		return t.base.RoundTrip(copy)
+	}
+	return t.base.RoundTrip(r)
 }

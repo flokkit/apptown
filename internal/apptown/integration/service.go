@@ -17,6 +17,8 @@ import (
 // Service combines integration records with service-kind environment rendering.
 // Provider execution and authorization remain with the callers of these operations.
 type Service struct {
+	// recovered runs after a passing reading was saved for the current version.
+	recovered       func(context.Context) error
 	kinds           kindCatalog // what a dependency kind gives an app, e.g. error reporting's variables
 	projects        *project.Projects
 	secrets         *secret.Service
@@ -60,3 +62,7 @@ func NewService(db *database.DB, deps Dependencies) *Service {
 func (s *Service) MarkScannerManaged(ctx context.Context, name string) error {
 	return integrationsql.New(s.Bindings.db.SQL()).MarkScannerManaged(ctx, name)
 }
+
+// OnRecovery sets the workflow notification after a passing current-version write.
+// Configure it during assembly, before observations run.
+func (s *Service) OnRecovery(notify func(context.Context) error) { s.recovered = notify }

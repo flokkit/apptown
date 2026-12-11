@@ -28,6 +28,9 @@
 // feature area to be enabled; adopted runtime use keeps its own contract.
 // TestSaved records the same check immediately. Automatic checks also run hourly;
 // results stay current for seventy-five minutes and expire after six hours.
+// MarkFailed records operation refusals for the binding version actually used.
+// Failed bindings are checked every five minutes. A passing current-version
+// write notifies workflow execution to reconsider blocked attempts.
 //
 // # Service kinds and contributions
 //

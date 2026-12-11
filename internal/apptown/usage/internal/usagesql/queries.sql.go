@@ -13,6 +13,30 @@ import (
 	"github.com/lib/pq"
 )
 
+const bindingSpend = `-- name: BindingSpend :one
+SELECT COALESCE(sum(cost_micros),0)::bigint AS cost_micros,
+ count(*) FILTER (WHERE incomplete<>'' OR unpriced>0 OR pending_until IS NOT NULL)::bigint AS unknown
+FROM token_usage WHERE provider=$1 AND at>=$2 AND at<$3
+`
+
+type BindingSpendParams struct {
+	Provider string
+	Since    time.Time
+	Until    time.Time
+}
+
+type BindingSpendRow struct {
+	CostMicros int64
+	Unknown    int64
+}
+
+func (q *Queries) BindingSpend(ctx context.Context, arg BindingSpendParams) (BindingSpendRow, error) {
+	row := q.db.QueryRowContext(ctx, bindingSpend, arg.Provider, arg.Since, arg.Until)
+	var i BindingSpendRow
+	err := row.Scan(&i.CostMicros, &i.Unknown)
+	return i, err
+}
+
 const cursor = `-- name: Cursor :one
 SELECT path, byte_offset FROM usage_cursors WHERE path=$1
 `

@@ -12,11 +12,14 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/integration"
 	"github.com/flokkit/apptown/internal/apptown/secret"
 	"github.com/flokkit/apptown/internal/database"
+	"github.com/flokkit/apptown/internal/ids"
 )
 
 // Only this server-side definition may contain provider credentials. Never
 // serialize it into a workspace, a console, a receipt or an error response.
 type inferenceProvider struct {
+	bindingID               ids.ID
+	version                 int
 	name, baseURL, api, key string
 	apis                    []string
 	headers                 map[string]string
@@ -62,6 +65,7 @@ func (catalog Catalog) providers(ctx context.Context) (map[string]*inferenceProv
 		}
 		// An unconfigured seed is not a usable backend.
 		if p != nil {
+			p.bindingID, p.version = b.ID, b.Version
 			catalog.discoverModels(ctx, p, cfg)
 			providers[name] = p
 		}
@@ -256,6 +260,7 @@ func (p *inferenceProvider) allows(model string) bool {
 }
 
 type Catalog struct {
+	Health    *integration.Service
 	db        *database.DB
 	secrets   *secret.Service
 	discovery *inferenceDiscovery

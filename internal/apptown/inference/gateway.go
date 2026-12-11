@@ -27,6 +27,8 @@ import (
 	nooptrace "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/flokkit/apptown/internal/apptown/identity"
+	"github.com/flokkit/apptown/internal/apptown/integration"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/clock"
 
 	"github.com/flokkit/apptown/internal/apptown/usage"
@@ -36,6 +38,8 @@ import (
 // Gateway owns transport and admission. Authentication, bindings and
 // spend lines are narrow dependencies; the proxy never has an App or a database.
 type Gateway struct {
+	health       *integration.Service
+	resources    *resources.Service
 	checks       *CheckSessions
 	networks     []netip.Prefix
 	authenticate func(context.Context, string) (identity.Workload, error)
@@ -97,6 +101,10 @@ func New(networks []netip.Prefix, identities Identity, catalog *Catalog, request
 		authenticate: identities.Authenticate, providers: catalog.providers, open: accounting.open, settle: accounting.settle,
 		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		active: map[string]int{}, slots: make(chan struct{}, 64), timeout: 20 * time.Minute}
+	g.health = catalog.Health
+	if catalog.Health != nil {
+		g.resources = &resources.Service{Bindings: catalog.Health}
+	}
 	g.Instrument(nooptrace.NewTracerProvider().Tracer("forge/inference"), noopmetric.NewMeterProvider().Meter("forge/inference"))
 	return g
 }
@@ -378,6 +386,10 @@ func (g *Gateway) admitted(w http.ResponseWriter, r *http.Request) {
 		// Upstream errors may echo headers/URLs including provider credentials.
 		// Keep the useful status, but never reflect their body or Location.
 		status, outcome = rejected.status, "rejected"
+		if recordErr := g.markRefused(ctx, p, model, status); recordErr != nil {
+			fail(503, "the model connection failure could not be recorded")
+			return
+		}
 		code := status
 		if status < 400 {
 			code = 502
@@ -637,4 +649,20 @@ func (g *Gateway) ChooseJudge(choose func(ctx context.Context, projectID ids.ID,
 func (g *Gateway) LinkAttempts(lookup func(runID ids.ID, stepID ids.ID, attempt int64) (trace.SpanContext, bool)) *Gateway {
 	g.links = lookup
 	return g
+}
+
+func (g *Gateway) markRefused(ctx context.Context, p *inferenceProvider, model string, status int) error {
+	cause := ""
+	switch status {
+	case 401:
+		cause = "the key was refused"
+	case 402:
+		cause = "out of credit"
+	}
+	if cause == "" || g.health == nil {
+		return nil
+	}
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return g.health.MarkFailed(finish, p.bindingID, p.version, cause, model)
 }

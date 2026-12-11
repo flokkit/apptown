@@ -118,8 +118,7 @@ func (a *Guidance) RunGuidanceConformance(task *workflow.Execution) {
 	}
 	if err != nil {
 		facts.Checks = results
-		evidence["reason"] = err.Error()
-		finish(workflow.StatusError, evidence)
+		task.Settle(task.ErrorOutcome(err, evidence))
 		return
 	}
 
@@ -343,10 +342,13 @@ func (a *Guidance) judgeDeclared(ctx context.Context, scope conformance.RunScope
 	}
 	j.errors += toolErrors
 
-	llmResults, llmFindings, llmMeta := a.runLLMChecklist(ctx, source, once, at)
+	llmResults, llmFindings, llmMeta, llmErr := a.runLLMChecklist(ctx, source, once, at)
 	j.results = append(j.results, llmResults...)
 	j.findings = append(j.findings, llmFindings...)
 	j.llm = llmMeta
+	if llmErr != nil {
+		return j, llmErr
+	}
 
 	var unexamined []string
 	for _, c := range checks {

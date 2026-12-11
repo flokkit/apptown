@@ -3,20 +3,30 @@ package apptown
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/flokkit/apptown/internal/execfile"
 	"github.com/flokkit/apptown/internal/ids"
 	"github.com/flokkit/apptown/stock"
 
+	"github.com/flokkit/apptown/internal/apptown/inference"
+	"github.com/flokkit/apptown/internal/apptown/integration"
 	"github.com/flokkit/apptown/internal/apptown/schema"
+	"github.com/flokkit/apptown/internal/apptown/usage"
 	"github.com/flokkit/apptown/internal/apptown/verification"
 	"github.com/flokkit/apptown/internal/apptown/workflow"
 	"github.com/flokkit/apptown/internal/deploy/docker/dockerfake"
 	"github.com/flokkit/apptown/internal/execution"
+	"github.com/flokkit/apptown/internal/execution/executionfake"
 	"github.com/flokkit/apptown/internal/gitexec/gittest"
 	"github.com/flokkit/apptown/internal/worker"
 	"github.com/flokkit/apptown/internal/worker/workertest"
@@ -286,4 +296,117 @@ func TestWithAWorkerAPassingGateLands(t *testing.T) {
 
 func newDockerFake() *dockerfake.Daemon {
 	return dockerfake.New()
+}
+
+// A real isolated CheckJudge's typed block must reach Guidance's settlement,
+// rather than becoming an unjudged-check string. The same step passes after
+// the owner records recovery; no task or provider call starts while failed.
+func TestChecksBindingBlockSurvivesTheGuidanceStepAndResumes(t *testing.T) {
+	t.Parallel()
+	a, ch := step1ReviewGuidance(t, true, `[{"appliesTo":["repository"],"name":"inspect-source","evaluator":"llm","scope":"tree","rubric":"Inspect the source","expects":"The source exists","files":["README.md"]}]`)
+	var calls atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			http.NotFound(w, r)
+			return
+		}
+		calls.Add(1)
+		fmt.Fprint(w, `{"model":"model","choices":[{"message":{"content":"checked"}}],"usage":{"prompt_tokens":10,"completion_tokens":1,"cost":0.001}}`)
+	}))
+	defer provider.Close()
+	raw, _ := json.Marshal(map[string]any{"baseUrl": provider.URL, "models": []string{"model"}, "providerDef": map[string]any{"apiKey": "fixture"}})
+	if _, err := a.Integrations.Bindings.Upsert(t.Context(), "checks", integration.CapModel, "checks", string(raw), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Models.Set(t.Context(), "checks", "", "checks/model", "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	gateway := inference.New([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}, inference.Identity{Checks: &a.checkSessions}, a.providers, usage.NewRequests(a.DB))
+	driver := &recoveryCheckTask{gateway: gateway}
+	j := &verification.CheckJudge{Driver: driver, Image: func(context.Context) (string, error) { return "fixture-agent@immutable", nil }, Models: recoveryCheckModels{}, Sessions: &a.checkSessions, Capacity: a.capacity, Directory: t.TempDir(), Profile: "fixture", TimeLimit: time.Minute, TokenLimit: 10000}
+	a.checkJudge = j
+	recomposeChecks(t, a)
+	a.Integrations.OnRecovery(resourceRecoveryFor(a).Resume)
+	b, err := a.Integrations.Bindings.ByName(t.Context(), "checks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = a.Integrations.MarkFailed(t.Context(), b.ID, b.Version, "out of credit", "model"); err != nil {
+		t.Fatal(err)
+	}
+	run := step1ReviewRun(t, a, ch)
+	step := reviewExecute(t, a, run, "guidance")
+	if step.Status != workflow.StatusError || !strings.Contains(string(step.Evidence), "blockedOn") || driver.starts.Load() != 0 || calls.Load() != 0 {
+		t.Fatalf("check started or lost block: %s %s starts=%d calls=%d", step.Status, step.Evidence, driver.starts.Load(), calls.Load())
+	}
+	snapshot, err := a.Work.Snapshot(a.asEngine(t.Context()), run.ID, workflow.DetailView)
+	if err != nil || snapshot.WaitingOn.Kind != "resource" || snapshot.WaitingOn.Tone != "warn" {
+		t.Fatalf("waiting: %+v %v", snapshot, err)
+	}
+	// Repair settings, then use the same saved model check as Test connection.
+	raw, _ = json.Marshal(map[string]any{"baseUrl": provider.URL, "models": []string{"model"}, "model": "checks/model", "providerDef": map[string]any{"apiKey": "fixture"}})
+	if _, err = a.Integrations.Bindings.Upsert(t.Context(), "checks", integration.CapModel, "checks", string(raw), false); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := a.Integrations.TestSaved(t.Context(), "checks", connectorHealthFor(a)); err != nil || !h.OK {
+		t.Fatalf("connection: %+v %v", h, err)
+	}
+	if err = a.Work.ExecuteStep(a.asEngine(t.Context()), step.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := workflow.ReadStepIn(t.Context(), a.DB, step.ID)
+	if err != nil || got.Status != workflow.StatusPass || driver.starts.Load() != 1 || calls.Load() != 1 {
+		t.Fatalf("recovered check: %+v %v starts=%d calls=%d", got, err, driver.starts.Load(), calls.Load())
+	}
+}
+
+type recoveryCheckModels struct{}
+
+func (recoveryCheckModels) ModelsJSON(context.Context) ([]byte, error) {
+	return []byte(`{"providers":{}}`), nil
+}
+
+type recoveryCheckTask struct {
+	executionfake.Tasks
+	gateway *inference.Gateway
+	starts  atomic.Int32
+	spec    execution.TaskSpec
+}
+
+func (d *recoveryCheckTask) Ensure(ctx context.Context, s execution.TaskSpec) (execution.TaskObservation, error) {
+	d.spec = s
+	return d.Tasks.Ensure(ctx, s)
+}
+func (d *recoveryCheckTask) Start(ctx context.Context, ref execution.TaskRef) error {
+	d.starts.Add(1)
+	s := d.spec
+	token := ""
+	for _, e := range s.Env {
+		if strings.HasPrefix(e, "APPTOWN_SESSION_TOKEN=") {
+			token = strings.TrimPrefix(e, "APPTOWN_SESSION_TOKEN=")
+		}
+	}
+	request := httptest.NewRequest("POST", "/providers/checks/chat/completions", strings.NewReader(`{"model":"model","messages":[{"role":"user","content":"inspect"}]}`))
+	request.RemoteAddr = "192.0.2.10:12"
+	request.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	d.gateway.ServeHTTP(response, request)
+	if response.Code != 200 {
+		return fmt.Errorf("test gateway returned %d", response.Code)
+	}
+	dir := filepath.Join(s.Workspace, ".apptown")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "check.json"), []byte(`{"verdict":"pass","evidence":"/src/README.md:1","note":"source checked"}`), 0600); err != nil {
+		return err
+	}
+	for _, f := range s.Files {
+		if f.Path == "/apptown/config/session.jsonl" {
+			if err := os.WriteFile(filepath.Join(dir, "session.jsonl"), f.Content, 0600); err != nil {
+				return err
+			}
+		}
+	}
+	return d.Tasks.Start(ctx, ref)
 }

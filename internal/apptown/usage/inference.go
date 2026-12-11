@@ -76,3 +76,9 @@ func settleCallIn(ctx context.Context, q database.Queryer, call ids.ID, u Totals
 		Total: u.Total, CostMicros: u.CostMicros, ProviderReported: u.ProviderReported, Catalog: u.Catalog, Unpriced: u.Unpriced, Incomplete: incomplete, Observation: CallKey(call)})
 	return n == 1, err
 }
+
+// BindingSpend reads priced, complete spend for the same period as two provider readings.
+func (r *Requests) BindingSpend(ctx context.Context, binding string, since, until time.Time) (float64, bool, error) {
+	row, err := usagesql.New(r.db.SQL()).BindingSpend(ctx, usagesql.BindingSpendParams{Provider: binding, Since: since, Until: until})
+	return float64(row.CostMicros) / 1e6, row.Unknown == 0, err
+}

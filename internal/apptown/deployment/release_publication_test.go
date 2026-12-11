@@ -21,6 +21,7 @@ import (
 
 	"github.com/flokkit/apptown/internal/apptown/integration"
 	"github.com/flokkit/apptown/internal/apptown/project"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/secret"
 	"github.com/flokkit/apptown/internal/deploy/appcontract"
 	"github.com/flokkit/apptown/internal/ids/idstest"
@@ -300,4 +301,72 @@ func TestHistoricalReleaseTagDoesNotRetargetTheCurrentRegistryCredential(t *test
 			}
 		})
 	}
+}
+
+// Only a destination's answered upload refusal poisons its captured binding.
+// Publication remains blocked until that owner's connection check passes.
+func TestRegistryUploadRefusalBlocksPublicationUntilRecovery(t *testing.T) {
+	t.Parallel()
+	w := noLocalDockerWorld(t, multipartApp)
+	s := w.service(false)
+	refusing := true
+	uploads := 0
+	backend := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
+	reg := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && strings.Contains(r.URL.Path, "/blobs/uploads/") {
+			uploads++
+			if refusing {
+				rw.WriteHeader(507)
+				return
+			}
+		}
+		backend.ServeHTTP(rw, r)
+	}))
+	defer reg.Close()
+	host := strings.TrimPrefix(reg.URL, "http://")
+	if _, err := s.env.integrations.Bindings.Upsert(t.Context(), "hub", integration.CapContainerRegistry, "direct", `{"url":"`+host+`","group":"team"}`, false); err != nil {
+		t.Fatal(err)
+	}
+	c, err := appcontract.Parse([]byte("app:\n  web:\n    public: true\n    build: .\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := PlanRelease(c)
+	built := map[string]oci.Layout{}
+	for _, image := range plan.Images {
+		built[image.Name] = ociImage(t, "built")
+	}
+	publish := func() (*ReleaseBundle, error) {
+		return s.PublishRelease(t.Context(), ReleasePublication{By: &claimedAttempt{db: w.db, project: w.project, run: idstest.N(7), step: idstest.N(70), at: 1}, ChangeID: idstest.N(41), Tree: w.revision, Contract: []byte("app: {}"), Plan: plan, Built: built, Platform: "linux/amd64", Build: BundleBuild{Worker: "fixture-worker", Role: "agent"}})
+	}
+	_, err = publish()
+	var blocked *resources.Blocked
+	if !errors.As(err, &blocked) || blocked.Resource != resources.Binding("hub") || !strings.Contains(blocked.Cause, "507") {
+		t.Fatalf("upload refusal lost resource: %v", err)
+	}
+	first := uploads
+	h, err := s.env.integrations.RecordedHealth(t.Context(), "hub")
+	if err != nil || h.StateLabel != integration.HealthFailed {
+		t.Fatalf("binding not failed: %+v %v", h, err)
+	}
+	// Reconstruct the health owner to show the failure is durable.
+	s.env.integrations = integration.NewService(w.db, integration.Dependencies{Projects: project.New(w.db, nil)})
+	_, err = publish()
+	if !errors.As(err, &blocked) || uploads != first {
+		t.Fatalf("failed registry called again: %v uploads=%d", err, uploads)
+	}
+	refusing = false
+	if _, err = s.env.integrations.TestSaved(t.Context(), "hub", registryRecovered{}); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := publish()
+	if err != nil || bundle == nil || uploads <= first {
+		t.Fatalf("recovered publication: %+v %v", bundle, err)
+	}
+}
+
+type registryRecovered struct{}
+
+func (registryRecovered) CheckBinding(context.Context, integration.Binding) integration.Health {
+	return integration.Health{OK: true}.At(time.Now())
 }

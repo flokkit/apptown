@@ -512,6 +512,7 @@ describe('model provider settings', () => {
   afterEach(() => vi.unstubAllGlobals())
   const modelSpec = spec('model', 'pi', 'Model provider', { fields: [
     { key: 'secretEnv', label: 'Credentials', type: 'secretRef' },
+    { key: 'balanceKeyFrom', label: 'OpenRouter management key', type: 'secretRef' },
     { key: 'models', label: 'Enabled models', type: 'modelList' },
     { key: 'model', label: 'Default model', type: 'string' },
     { key: 'concurrency', label: 'Calls at once', type: 'number' },
@@ -535,7 +536,7 @@ describe('model provider settings', () => {
     await vi.waitFor(() => expect(page.button('Edit')).toBeDefined())
     await act(async () => page.button('Edit')!.click())
     expect(page.text()).toContain('Credentials')
-    for (const label of ['Base URL', 'API dialect', 'Endpoint API key', 'Models (JSON array)']) expect(page.text()).not.toContain(label)
+    for (const label of ['Base URL', 'API dialect', 'Endpoint API key', 'Models (JSON array)', 'OpenRouter management key']) expect(page.text()).not.toContain(label)
     expect(page.button('Save')!.disabled).toBe(true)
     const choose = page.el.querySelector<HTMLSelectElement>('[aria-label="Default model"]')!
     expect([...choose.options].map(o => o.value)).toEqual(['', 'openai/current', 'openai/fast'])
@@ -544,6 +545,13 @@ describe('model provider settings', () => {
     await act(async () => page.button('Save')!.click())
     expect(saved).toEqual([expect.objectContaining({ config: expect.objectContaining({ model: 'openai/current' }) })])
     page.done()
+  })
+
+  it('offers the optional management credential only on OpenRouter', async () => {
+    const el = document.createElement('div'); const root = createRoot(el)
+    await act(async () => root.render(<QueryClientProvider client={newQueryClient()}><ConnectorForm spec={modelSpec} icon="openrouter" initialName="openrouter" initialConfig={{ balanceKeyFrom: ['BALANCE_KEY'] }} onDone={() => {}} /></QueryClientProvider>))
+    expect(el.textContent).toContain('OpenRouter management key')
+    await act(async () => root.unmount())
   })
 
   it('shows custom endpoint fields without built-in credentials or enabled models', async () => {

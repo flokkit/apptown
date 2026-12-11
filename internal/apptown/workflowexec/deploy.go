@@ -40,7 +40,7 @@ func (a *shipping) RunBuild(task *workflow.Execution) {
 			}
 		}
 	}
-	fail := func(err error) { finish(workflow.StatusError, map[string]any{"reason": err.Error()}) }
+	fail := func(err error) { task.Settle(task.ErrorOutcome(err, nil)) }
 	stop := a.progress.Heartbeat(step.ID, "building")
 	defer stop()
 	defer workflow.CaptureProgress(task.Context(), a.db, a.progress, step.ID, a.clock)

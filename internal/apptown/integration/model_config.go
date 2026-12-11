@@ -14,15 +14,16 @@ import (
 // ModelConfig is a model binding's stored configuration. Runtime consumers use
 // one decoding shape; capacity policy belongs to Models, provider I/O to inference.
 type ModelConfig struct {
-	Concurrency int            `json:"concurrency"`
-	Model       string         `json:"model"`
-	Models      []string       `json:"models"`
-	ProviderDef map[string]any `json:"providerDef"`
-	BaseURL     string         `json:"baseUrl"`
-	API         string         `json:"api"`
-	ModelsJSON  string         `json:"modelsJson"`
-	APIKeyFrom  []string       `json:"apiKeyFrom"`
-	SecretEnv   []string       `json:"secretEnv"`
+	BalanceKeyFrom []string       `json:"balanceKeyFrom"`
+	Concurrency    int            `json:"concurrency"`
+	Model          string         `json:"model"`
+	Models         []string       `json:"models"`
+	ProviderDef    map[string]any `json:"providerDef"`
+	BaseURL        string         `json:"baseUrl"`
+	API            string         `json:"api"`
+	ModelsJSON     string         `json:"modelsJson"`
+	APIKeyFrom     []string       `json:"apiKeyFrom"`
+	SecretEnv      []string       `json:"secretEnv"`
 }
 
 // BuiltIn reports whether the binding uses a built-in provider's address.

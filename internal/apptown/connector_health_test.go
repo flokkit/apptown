@@ -160,11 +160,11 @@ func TestContainerRegistryHealthUsesStoredCredentials(t *testing.T) {
 				got = row.Health
 			}
 		}
-		if !got.Checked || got.CheckedAt == "" || got.OK != (status == 200) || requests != before+1 || requests != afterCheck {
+		if !got.Checked || got.CheckedAt == "" || got.OK || requests != before+1 || requests != afterCheck {
 			t.Fatalf("registry %d: %+v; requests %d", status, got, requests-before)
 		}
 		draft := connectorHealthFor(a).Test(t.Context(), integration.CapContainerRegistry, "direct", cfg)
-		if !draft.Checked || draft.OK != (status == 200) {
+		if !draft.Checked || draft.OK {
 			t.Fatalf("draft %d: %+v", status, draft)
 		}
 	}
@@ -189,10 +189,10 @@ func TestContainerRegistryHealthChecksBearerTokenService(t *testing.T) {
 		detail                string
 		tokenRequests         int
 	}{
-		{"digitalocean", "registry.digitalocean.com", "https://api.digitalocean.com/token", 200, integration.HealthPassed, "accepted", 1},
-		{"github", "ghcr.io", "https://ghcr.io/token", 200, integration.HealthPassed, "accepted", 1},
-		{"dockerhub", "registry-1.docker.io", "https://auth.docker.io/token", 200, integration.HealthPassed, "accepted", 1},
-		{"gitlab", "registry.gitlab.com", "https://gitlab.com/token", 200, integration.HealthPassed, "accepted", 1},
+		{"digitalocean", "registry.digitalocean.com", "https://api.digitalocean.com/token", 200, integration.HealthUnknown, "Create a project so AppTown can test registry uploads", 1},
+		{"github", "ghcr.io", "https://ghcr.io/token", 200, integration.HealthUnknown, "Create a project so AppTown can test registry uploads", 1},
+		{"dockerhub", "registry-1.docker.io", "https://auth.docker.io/token", 200, integration.HealthUnknown, "Create a project so AppTown can test registry uploads", 1},
+		{"gitlab", "registry.gitlab.com", "https://gitlab.com/token", 200, integration.HealthUnknown, "Create a project so AppTown can test registry uploads", 1},
 		{"unauthorized", "registry.example.com", "https://auth.example.com/token", 401, integration.HealthFailed, "refused by the token service", 1},
 		{"forbidden", "registry.example.com", "https://auth.example.com/token", 403, integration.HealthFailed, "refused by the token service", 1},
 		{"failed", "registry.example.com", "https://auth.example.com/token", 503, integration.HealthFailed, "token service returned 503", 1},
@@ -300,7 +300,7 @@ func TestSavedIntegrationTestUpdatesAttentionWithoutProbingOnReads(t *testing.T)
 		t.Fatalf("attention did not reuse failure: %d requests=%d/%d %s", w.Code, requests, before, w.Body.String())
 	}
 	status = http.StatusOK
-	test(integration.HealthPassed)
+	test(integration.HealthUnknown)
 	before = requests
 	w = authzCall(handler, "boss", http.MethodGet, "/api/v1/attention", "")
 	var attention struct {

@@ -61,7 +61,7 @@ func (s Integrations) Snapshot(ctx context.Context) (Snapshot, error) {
 		if h.Expired {
 			continue
 		}
-		if h.LastResult != integration.HealthFailed && h.StateLabel != integration.HealthFailed {
+		if h.LastResult != integration.HealthFailed && h.StateLabel != integration.HealthFailed && !h.LowCredit {
 			continue
 		}
 		affected := []string{}
@@ -72,6 +72,16 @@ func (s Integrations) Snapshot(ctx context.Context) (Snapshot, error) {
 			affected = append(affected, d.Project)
 		}
 		detail := "The connection check failed. Ask an administrator to check its settings and test the connection."
+		if b.Capability == integration.CapModel || b.Capability == integration.CapContainerRegistry {
+			detail = h.Detail + ". Correct the connection settings. AppTown checks again every 5 minutes; Test connection checks now. Waiting changes resume by themselves."
+			if strings.Contains(h.Detail, "out of credit") || h.LowCredit {
+				provider := label
+				if b.Name == "openrouter" {
+					provider = "OpenRouter"
+				}
+				detail = h.Detail + ". Add credit at " + provider + ". AppTown checks again every 5 minutes; Test connection checks now. Waiting changes resume by themselves."
+			}
+		}
 		if len(affected) > 0 {
 			detail += " Affected apps: " + strings.Join(affected, ", ") + "."
 		}

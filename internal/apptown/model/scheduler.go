@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/ids"
 )
 
@@ -21,11 +22,12 @@ type capacitySource interface {
 // capacity changes; existing holders release into their original pool. During
 // resizing, total admitted work may exceed the new pool's capacity.
 type Scheduler struct {
-	source   capacitySource
-	fallback int
-	mu       sync.Mutex
-	pools    map[string]*slotPool
-	external map[ids.ID]externalWait
+	Resources *resources.Service
+	source    capacitySource
+	fallback  int
+	mu        sync.Mutex
+	pools     map[string]*slotPool
+	external  map[ids.ID]externalWait
 }
 
 func NewScheduler(source capacitySource, fallback int) *Scheduler {
@@ -84,6 +86,9 @@ func (s *Scheduler) poolFor(ctx context.Context, binding string) (*slotPool, err
 // When the binding's capacity cannot be read nothing is reserved and the error
 // is returned: the work is refused, not admitted under another limit.
 func (s *Scheduler) Acquire(ctx context.Context, binding string, stepID ids.ID) (release func(), waited bool, err error) {
+	if err := s.Resources.Require(ctx, resources.Binding(binding)); err != nil {
+		return nil, false, err
+	}
 	s.mu.Lock()
 	p, err := s.poolFor(ctx, binding)
 	if err != nil {
@@ -94,7 +99,7 @@ func (s *Scheduler) Acquire(ctx context.Context, binding string, stepID ids.ID) 
 	select {
 	case slots <- struct{}{}:
 		s.mu.Unlock()
-		return func() { <-slots }, false, nil
+		return s.admitted(ctx, binding, slots, false)
 	default:
 	}
 	p.waiting = append(p.waiting, stepID)
@@ -110,7 +115,7 @@ func (s *Scheduler) Acquire(ctx context.Context, binding string, stepID ids.ID) 
 		}
 	}
 	s.mu.Unlock()
-	return func() { <-slots }, true, nil
+	return s.admitted(ctx, binding, slots, true)
 }
 
 type externalWait struct {
@@ -147,4 +152,12 @@ func (s *Scheduler) Waiting(stepID ids.ID) (binding string, ahead int, waiting b
 		}
 	}
 	return "", 0, false
+}
+
+func (s *Scheduler) admitted(ctx context.Context, binding string, slots chan struct{}, waited bool) (func(), bool, error) {
+	if err := s.Resources.Require(ctx, resources.Binding(binding)); err != nil {
+		<-slots
+		return nil, waited, err
+	}
+	return func() { <-slots }, waited, nil
 }

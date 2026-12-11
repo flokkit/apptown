@@ -14,6 +14,7 @@ import (
 
 	piharness "github.com/flokkit/apptown/internal/apptown/agentharness/pi"
 	"github.com/flokkit/apptown/internal/apptown/repositoryedit"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/scm"
 	"github.com/flokkit/apptown/internal/apptown/tasks"
 	"github.com/flokkit/apptown/internal/apptown/usage"
@@ -194,7 +195,14 @@ func (a *Executor) runOnWorker(task *workflow.Execution, attempt *stepAttempt, r
 	}
 	*step = *claim
 	attempt.claimed(claim.Attempt)
-	refuse := func(err error) { fail(workflow.StatusError, map[string]any{"reason": err.Error()}) }
+	refuse := func(err error) {
+		var blocked *resources.Blocked
+		if errors.As(err, &blocked) {
+			attempt.settle(settlementOutcome(workflow.StatusError, task.Finish(task.ErrorOutcome(err, nil))))
+			return
+		}
+		fail(workflow.StatusError, map[string]any{"reason": err.Error()})
+	}
 	var cfg agentConfig
 	if err := workflow.DecodeStepConfig(step.Config, &cfg); err != nil {
 		refuse(err)

@@ -16,6 +16,7 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/identity"
 	"github.com/flokkit/apptown/internal/apptown/integration"
 	"github.com/flokkit/apptown/internal/apptown/jobs"
+	"github.com/flokkit/apptown/internal/apptown/model"
 	"github.com/flokkit/apptown/internal/apptown/notification"
 	"github.com/flokkit/apptown/internal/apptown/preview"
 	"github.com/flokkit/apptown/internal/apptown/projectlifecycle"
@@ -205,7 +206,7 @@ func TestEveryJobKindHasOneBudget(t *testing.T) {
 	t.Parallel()
 	// The registration only: no handler runs, so the composition has no
 	// database and no started owners, just what building the table reads.
-	a := &App{Deployment: &deployment.Service{}, Integrations: &integration.Service{}, Usage: &usage.Service{}}
+	a := &App{capacity: model.NewScheduler(nil, 1), Deployment: &deployment.Service{}, Integrations: &integration.Service{}, Usage: &usage.Service{}}
 	kinds := apptownJobKinds(a)
 	if len(kinds) != len(jobBudgets) {
 		t.Fatalf("%d kinds, %d budgets", len(kinds), len(jobBudgets))
@@ -350,7 +351,7 @@ func TestConformanceJobsAreInsertedOnTheirQueue(t *testing.T) {
 // schedule; a pass left to the worker's ten-minute default budget.
 func TestPassesRunAloneOnTheirQueuesEveryMinute(t *testing.T) {
 	t.Parallel()
-	a := &App{Deployment: &deployment.Service{}, Integrations: &integration.Service{}, Usage: &usage.Service{}}
+	a := &App{capacity: model.NewScheduler(nil, 1), Deployment: &deployment.Service{}, Integrations: &integration.Service{}, Usage: &usage.Service{}}
 	for kind, want := range map[string]struct {
 		queue  string
 		budget time.Duration

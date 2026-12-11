@@ -380,3 +380,43 @@ func TestRetryConfigurationRetainsUnknownFields(t *testing.T) {
 		t.Fatal(fmt.Sprint(string(body)))
 	}
 }
+
+// A person's override between the recovery pass's read and its retry is a
+// decision the system must not erase: the pass refuses, the override stays.
+func TestRecoveryRetryRefusesAStepAPersonOverrode(t *testing.T) {
+	t.Parallel()
+	q, run := admitWorkflowSpec(t, retryWorkflowSpec())
+	review := admittedStepID(t, q, run, "review")
+	attempts := newStepAttempts(q.db, func(kind string) bool { return kind == "agent/pi" || kind == "agent/review" })
+	for id, outcome := range map[ids.ID]StepOutcome{
+		admittedStepID(t, q, run, "build"): {Status: StatusPass, Evidence: json.RawMessage(`{}`)},
+		review:                             {Status: StatusError, Evidence: json.RawMessage(`{"blockedOn":{"resource":{"kind":"binding","name":"paid"},"cause":"out of credit"}}`)},
+	} {
+		snapshot, err := readStep(context.Background(), q.db, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claim, err := attempts.start(context.Background(), snapshot, snapshot.Type, ids.Nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := attempts.finish(context.Background(), claim, outcome); err != nil {
+			t.Fatal(err)
+		}
+	}
+	blocked := wantStepState(t, q.db, review, StatusError)
+	// The override operation's own write, without its authority and advancement:
+	// the guarantee is about the step record the retry later locks.
+	if n, err := workflowsql.New(q.db.SQL()).OverrideStep(context.Background(), workflowsql.OverrideStepParams{OverrideBy: "person", OverrideReason: "accept without review", At: time.Now(), ID: review, Attempt: blocked.Attempt, ExpectedStatus: StatusError.String()}); err != nil || n != 1 {
+		t.Fatalf("override: %d %v", n, err)
+	}
+	retries := newStepRetries(q.db, []string{"agent/pi", "agent/review"})
+	_, err := retries.retryExpected(context.Background(), retryIntent{RetryCommand: RetryCommand{StepID: review, blockedAttempt: blocked.Attempt}, Actor: commandActor{Receipt: "system"}}, nil)
+	var refused *RetryError
+	if !errors.As(err, &refused) {
+		t.Fatalf("recovery retried an overridden step: %v", err)
+	}
+	if s := wantStepState(t, q.db, review, StatusPass); s.OverrideBy != "person" {
+		t.Fatalf("override erased: %+v", s)
+	}
+}

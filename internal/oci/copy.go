@@ -112,7 +112,7 @@ func Copy(ctx context.Context, from Source, to Repository, tag, platform string)
 		return Image{}, fmt.Errorf("%w: %s is for %s, not %s", errUnsupported, src, got, platform)
 	}
 	if err := remote.Write(dest, img, options(ctx, to.Credential)...); err != nil {
-		return Image{}, classify("copying to "+dest.String(), err, errMalformed)
+		return Image{}, classify("copying to "+dest.String(), writeFailure(to.Name, err), errMalformed)
 	}
 	return confirmAs(ctx, to, desc)
 }
@@ -139,7 +139,7 @@ func Tag(ctx context.Context, repository Repository, digest, tag string) error {
 	if err != nil {
 		return classify("reading "+ref.String(), err, errMalformed)
 	}
-	return classify("tagging "+dest.String(), remote.Tag(dest, d, opts...), nil)
+	return classify("tagging "+dest.String(), writeFailure(repository.Name, remote.Tag(dest, d, opts...)), nil)
 }
 
 // forPlatform is an index's first image for platform. Attestation manifests

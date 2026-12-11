@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/flokkit/apptown/internal/apptown/workflowexec"
+
 	"github.com/flokkit/apptown/internal/apptown/dataprotection"
 	"github.com/flokkit/apptown/internal/apptown/deployment"
 	"github.com/flokkit/apptown/internal/apptown/identity"
@@ -102,6 +104,7 @@ func (r workerObservationRequests) RequestWorkerObservation(ctx context.Context,
 // infrastructureChecks binds periodic and post-act admission to the owners it
 // needs. Domain callbacks retain these collaborators, not the whole App.
 type infrastructureChecks struct {
+	recovery          workflowexec.ResourceRecovery
 	worker            *maintenance.WorkerObserver
 	targets           *deployment.Targets
 	deployments       *deployment.Deployments
@@ -115,13 +118,16 @@ type infrastructureChecks struct {
 }
 
 func infrastructureChecksFor(a *App) infrastructureChecks {
-	return infrastructureChecks{worker: a.workerObserver, targets: a.targets, deployments: a.deployments, deploymentService: a.Deployment, protection: a.protectionObserver, inventory: a.inventory, integrations: a.Integrations, db: a.DB, life: a.life, now: a.cfg.clock.Now}
+	return infrastructureChecks{recovery: resourceRecoveryFor(a), worker: a.workerObserver, targets: a.targets, deployments: a.deployments, deploymentService: a.Deployment, protection: a.protectionObserver, inventory: a.inventory, integrations: a.Integrations, db: a.DB, life: a.life, now: a.cfg.clock.Now}
 }
 
 // Run admits the same per-target jobs on every five-minute tick.
 // The pass enumerates current targets, including the built-in local target.
 func (c infrastructureChecks) Run(ctx context.Context, _ string, _ map[string]any) (map[string]any, error) {
 	var errs []error
+	if err := c.recovery.Run(ctx); err != nil {
+		errs = append(errs, err)
+	}
 	if err := c.worker.Request(ctx); err != nil {
 		errs = append(errs, err)
 	}
@@ -270,4 +276,8 @@ func (c infrastructureChecks) requestDeployment(ctx context.Context, id ids.ID) 
 		return jobQueue{}.EnqueueIn(ctx, tx, jobs.Request{Operation: deployment.DetailObservationJob, Key: key})
 	})
 	return errors.Join(err, c.protection.Request(ctx, id))
+}
+
+func resourceRecoveryFor(a *App) workflowexec.ResourceRecovery {
+	return workflowexec.ResourceRecovery{Resources: a.capacity.Resources, Work: a.Work, Integrations: a.Integrations}
 }

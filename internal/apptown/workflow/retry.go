@@ -82,9 +82,10 @@ func (e *RetryError) FaultKind() fault.Kind {
 }
 
 type RetryCommand struct {
-	StepID   ids.ID
-	Mode     RetryMode
-	Feedback string
+	blockedAttempt int64
+	StepID         ids.ID
+	Mode           RetryMode
+	Feedback       string
 }
 
 type retried struct{ RunID, StepID ids.ID }
@@ -165,6 +166,11 @@ func (s stepRetries) retryLocked(ctx context.Context, tx *database.Tx, req retry
 	}
 	if err := refuseUnlessActive(ctx, tx, run.ProjectID); err != nil {
 		return retried{}, err
+	}
+	// An override keeps the attempt and its evidence; only status and attribution
+	// show the person's decision, which an automatic retry must never erase.
+	if req.blockedAttempt != 0 && (step.Attempt != req.blockedAttempt || step.Status != StatusError || step.OverrideBy != "" || !hasResourceBlock(step.Evidence)) {
+		return retried{}, &RetryError{RetryConflict, "this step is no longer waiting on this resource"}
 	}
 	if expected != nil && !expected.matches(run, step) {
 		return retried{}, &RetryError{RetryConflict, "step changed after retry authorization"}

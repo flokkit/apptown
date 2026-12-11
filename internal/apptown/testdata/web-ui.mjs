@@ -293,7 +293,7 @@ try {
     'memory-decisions-empty': '/projects/shared-notes/memory/decisions', 'target-cloud': '/targets/design-cloud', infrastructure: '/targets', jobs: '/jobs', 'infrastructure-new': '/targets/new',
     'maintenance-standards': '/maintenance/standards', checks: '/maintenance/standards/checks', reviews: '/maintenance/standards/reviews', 'text-roles': '/text-roles',
     'what-ifs': '/maintenance/standards/what-ifs', remediations: '/maintenance/standards/remediations',
-    integrations: '/integrations', slots: '/integrations/slots', 'service-kinds': '/integrations/services', secrets: '/integrations/secrets', notifications: '/integrations/notifications',
+    'model-provider': '/integrations/openrouter', integrations: '/integrations', slots: '/integrations/slots', 'service-kinds': '/integrations/services', secrets: '/integrations/secrets', notifications: '/integrations/notifications',
     maintenance: '/maintenance', 'maintenance-updates': '/maintenance/updates', 'maintenance-settings': '/maintenance/settings', 'maintenance-statistics': '/maintenance/statistics', 'maintenance-redirect': '/janitor', packs: '/packs', workflows: '/workflows', guidance: '/guidance', policies: '/policies',
     'people-groups': '/people/groups', 'people-group': '/people/groups/reviewers', 'people-account': '/people/accounts/sam', 'people-roles': '/people/roles', 'people-signin': '/people/sign-in', 'people-agents': '/people/agents-and-tokens',
     evals: '/evals', 'eval-new': '/evals/new', people: '/people/accounts', account: '/account', usage: '/usage',
@@ -679,6 +679,7 @@ try {
               if (!/\d+ shipped/.test(await facts.innerText())) throw new Error('phone project hides shipped facts');
             }
           }
+          if (screen === 'model-provider') { await page.getByRole('button', {name:'Edit',exact:true}).click(); await page.getByText('OpenRouter management key',{exact:true}).waitFor(); }
           if (screen === 'integration-doc-admin') await page.getByRole('button', {name:'Admin',exact:true}).click();
           if (screen === 'usage-90') {
             await page.getByRole('button', {name:'90d',exact:true}).click();

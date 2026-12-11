@@ -297,12 +297,17 @@ func (e *Environment) ResolveDockerStack(ctx context.Context, c *appcontract.Con
 // attachment's, or its connector's from the secrets store. A credential
 // named but not held is refused, never read as anonymous.
 func (e *Environment) ReleaseRepository(ctx context.Context, projectID ids.ID) (oci.Repository, error) {
+	repo, _, err := e.releaseDestination(ctx, projectID)
+	return repo, err
+}
+
+func (e *Environment) releaseDestination(ctx context.Context, projectID ids.ID) (oci.Repository, *integration.Registry, error) {
 	if e.integrations == nil {
-		return oci.Repository{}, errNoReleaseRegistry
+		return oci.Repository{}, nil, errNoReleaseRegistry
 	}
 	purpose, err := e.Purpose(ctx, projectID)
 	if err != nil {
-		return oci.Repository{}, err
+		return oci.Repository{}, nil, err
 	}
 	read := func(id ids.ID) (*integration.Registry, error) { return e.integrations.Registry(ctx, id) }
 	if !purpose.Integrations() {
@@ -313,12 +318,12 @@ func (e *Environment) ReleaseRepository(ctx context.Context, projectID ids.ID) (
 	}
 	ri, err := read(projectID)
 	if err != nil {
-		return oci.Repository{}, refused("%v", err)
+		return oci.Repository{}, nil, refused("%v", err)
 	}
 	if ri == nil {
-		return oci.Repository{}, errNoReleaseRegistry
+		return oci.Repository{}, nil, errNoReleaseRegistry
 	}
-	return oci.Repository{Name: ri.Repo, Credential: oci.Credential{Username: ri.Username, Password: ri.Token}}, nil
+	return oci.Repository{Name: ri.Repo, Credential: oci.Credential{Username: ri.Username, Password: ri.Token}}, ri, nil
 }
 
 // releaseLogin is the credential a project's images by digest are pulled

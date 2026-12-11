@@ -588,7 +588,7 @@ func TestDefaultNextStepNamesAnActionForAnyReader(t *testing.T) {
 	}
 }
 
-// Space warnings use the floor rule alone; old and failed evidence says only
+// Space warnings use the shared disk warning rule; old and failed evidence says only
 // that space is not known, independently of whether it used to be low.
 func TestDiskUnknownHidesFiguresAndOnlyCurrentLowWarns(t *testing.T) {
 	t.Parallel()
@@ -596,7 +596,7 @@ func TestDiskUnknownHidesFiguresAndOnlyCurrentLowWarns(t *testing.T) {
 	for _, low := range []bool{false, true} {
 		for _, state := range []string{"overdue", "failed", "unread", "current"} {
 			t.Run(fmt.Sprintf("%s/low=%v", state, low), func(t *testing.T) {
-				d := maintenance.DiskObservation{Reading: diskspace.NewReading("worker", "/state", diskspace.Space{TotalBytes: 100 << 30, FreeBytes: 19 << 30}, nil, at)}
+				d := maintenance.DiskObservation{Reading: diskspace.NewReading("worker", "/state", diskspace.Space{TotalBytes: 100 << 30, FreeBytes: 21 << 30}, nil, at)}
 				if low {
 					d.Reading.FreeBytes = 7 << 30
 					d.Reading.Low = true
@@ -617,7 +617,7 @@ func TestDiskUnknownHidesFiguresAndOnlyCurrentLowWarns(t *testing.T) {
 				}
 				if state == "current" && !low {
 					if len(got.Items) != 0 {
-						t.Fatalf("extra percentage rule: %+v", got)
+						t.Fatalf("unexpected disk warning: %+v", got)
 					}
 					return
 				}
@@ -752,4 +752,18 @@ func (c *capacityEvidence) Snapshots(ctx context.Context, targets []*deployment.
 		out[t.ID] = v
 	}
 	return out, nil
+}
+
+func TestDiskAtNineteenPercentFreeWarns(t *testing.T) {
+	t.Parallel()
+	at := time.Now()
+	d := maintenance.DiskObservation{Reading: diskspace.NewReading("worker", "/state", diskspace.Space{TotalBytes: 50_000_000_000, FreeBytes: 9_500_000_000}, nil, at)}
+	source := Disks{Observer: &diskEvidence{maintenance.DiskSnapshot{ObservedAt: at, Disks: []maintenance.DiskObservation{d}}}}
+	got, err := source.Snapshot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].Title != "worker: Disk space is low" || got.Items[0].Unknown {
+		t.Fatalf("19%% free must warn: %+v", got)
+	}
 }

@@ -1025,6 +1025,10 @@ export type IntegrationField = {
 
 export type IntegrationHealth = {
   registryCleanupFailure?: string
+  providerUsage?: ProviderUsage | null
+  lowCredit?: boolean
+  warning?: string
+  failedModel?: string
   freshnessHelp: string
   lastGood?: IntegrationHealth | null
   failedAt?: string
@@ -3950,6 +3954,12 @@ export type ActivityDeployment = {
 }
 
 export type UpdateLabel = "unknown" | "waiting" | "none" | "current" | "available" | "failed"
+
+export type ProviderUsage = {
+  usage: number
+  at: string
+  key: string
+}
 
 export type HealthStatus = "unknown" | "passed" | "failed" | "not set up"
 

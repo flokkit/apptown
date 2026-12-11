@@ -5,13 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"github.com/flokkit/apptown/internal/ids"
 	"net/http"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/flokkit/apptown/internal/ids"
 
 	"github.com/flokkit/apptown/internal/oidclogin"
 
@@ -62,6 +63,7 @@ import (
 	"github.com/flokkit/apptown/internal/apptown/projectlifecycle"
 	"github.com/flokkit/apptown/internal/apptown/remediation"
 	"github.com/flokkit/apptown/internal/apptown/repositoryedit"
+	"github.com/flokkit/apptown/internal/apptown/resources"
 	"github.com/flokkit/apptown/internal/apptown/scm"
 	"github.com/flokkit/apptown/internal/apptown/secret"
 	"github.com/flokkit/apptown/internal/apptown/usage"
@@ -365,6 +367,7 @@ func New(ctx context.Context, db *database.DB, input Config) (*App, error) {
 	}
 	a.steering = agentenv.NewInstructions(db, a.Integrations)
 	a.providers = inference.NewCatalog(db, a.Secrets)
+	a.providers.Health = a.Integrations
 	a.providers.Now = cfg.clock.Now
 	consoleDeps := a.consoleDependencies(input.ConsoleAgent, input.ConsoleWorker)
 	a.Console = console.New(consoleDeps)
@@ -443,6 +446,8 @@ func New(ctx context.Context, db *database.DB, input Config) (*App, error) {
 	}
 	a.disks.WorkerIdentity = workerIdentity
 	a.diskObserver = maintenance.NewDiskObserver(db, a.disks, cfg.clock.Now)
+	a.capacity.Resources = &resources.Service{Bindings: a.Integrations, Disks: a.diskObserver, WorkerIdentity: workerIdentity}
+	a.Integrations.OnRecovery(resourceRecoveryFor(a).Resume)
 	a.workerObserver = maintenance.NewWorkerObserver(db, workerIdentity, workerProbe, workerObservationRequests{db: db}, cfg.clock.Now)
 	a.capacityObserver = deployment.NewCapacityObserver(a.Deployment)
 	a.HostReaders.Capacity = a.capacityObserver

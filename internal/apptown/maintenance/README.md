@@ -69,7 +69,7 @@ these resources does not authorize their deletion. Docker sizes are rounded.
 Database size comes from PostgreSQL, including when the database is external.
 Categories can overlap and are never summed as a filesystem's used space.
 Usage shows these measurements and their times, including unknown categories.
-Attention warns below twice the refusal floor. Worker roles with the same
+Attention warns when free space falls below the greater of twice the refusal floor and one fifth of the disk, capped at 100 GiB. Worker roles with the same
 non-empty filesystem id share one display row and warning; a current successful
 member supplies its figures. Stored roles remain distinct, matched by What on
 failure, so an unavailable Docker root does not erase its previous evidence.

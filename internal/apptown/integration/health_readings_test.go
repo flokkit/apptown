@@ -33,7 +33,7 @@ func TestIntegrationReadingsKeepResultAgeAndConfigurationIdentity(t *testing.T) 
 	// Reconstruct the owner as a restart would. Reads never invoke the checker.
 	s = NewService(db, deps)
 	h, err := s.RecordedHealth(t.Context(), "registry")
-	if err != nil || h.StateLabel != HealthFailed || h.CheckedAt != now.Format(time.RFC3339) || calls != 1 {
+	if err != nil || h.StateLabel != HealthFailed || h.CheckedAt != now.Format(time.RFC3339Nano) || calls != 1 {
 		t.Fatalf("reading: %+v %v calls=%d", h, err, calls)
 	}
 	now = now.Add(50 * time.Minute)
@@ -221,7 +221,7 @@ func TestShutdownDoesNotReplaceAConnectionReading(t *testing.T) {
 		t.Fatalf("shutdown: %v", err)
 	}
 	h, err := s.RecordedHealth(t.Context(), "feedback")
-	if err != nil || !h.OK || h.CheckedAt != now.Format(time.RFC3339) {
+	if err != nil || !h.OK || h.CheckedAt != now.Format(time.RFC3339Nano) {
 		t.Fatalf("shutdown changed reading: %+v %v", h, err)
 	}
 }

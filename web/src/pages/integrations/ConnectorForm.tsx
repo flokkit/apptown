@@ -189,7 +189,7 @@ export function ConnectorForm({ spec, icon, initialName, initialConfig, onDone }
   const defaultChoices = (builtIn || enabled.length ? enabled : defaultCatalog).filter(id => !id.startsWith('~'))
   const fuzzyDefault = !builtIn && enabled.length === 0 && String(cfg.model).startsWith(`${name}/~`) && String(cfg.model).length > name.length + 2
   const invalidDefault = isModel && !!cfg.model && !defaultChoices.some(id => cfg.model === `${name}/${id}`) && !fuzzyDefault
-  const fields = (spec.fields ?? []).filter(f => !isModel || (custom
+  const fields = (spec.fields ?? []).filter(f => f.key !== 'balanceKeyFrom' || name === 'openrouter').filter(f => !isModel || (custom
     ? !['secretEnv', 'models'].includes(f.key)
     : !['baseUrl', 'api', 'apiKeyFrom', 'modelsJson'].includes(f.key)))
   const testing = tester.busy

@@ -317,6 +317,7 @@ func TestEveryOwnerTheAppAssemblesHasAppTownsClock(t *testing.T) {
 // never holds what they build: the walk reaches them only through this
 // table. One called only by New is built once and held by the App.
 var lazyOwners = map[string]func(*App) any{
+	"resourceRecoveryFor":     func(a *App) any { return resourceRecoveryFor(a) },
 	"infrastructureChecksFor": func(a *App) any { return infrastructureChecksFor(a) },
 	"changePreviewViewsFor":   func(a *App) any { return changePreviewViewsFor(a) },
 	"chatsFor":                func(a *App) any { return chatsFor(a) },

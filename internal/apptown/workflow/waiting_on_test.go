@@ -612,3 +612,12 @@ func TestARunningStepWaitingForWorkerCapacityReadsAsQueued(t *testing.T) {
 		t.Fatalf("running wait: %+v", got)
 	}
 }
+
+func TestResourceWaitingUsesTheBindingsDisplayTitle(t *testing.T) {
+	t.Parallel()
+	step := workflowActivityStep{name: "build", kind: "agent/pi", state: StatusError, evidence: json.RawMessage(`{"blockedOn":{"resource":{"kind":"binding","name":"private-model-endpoint"},"title":"Office models","cause":"the key was refused"}}`)}
+	w := sayWaitingOn(WaitingOn{Kind: "resource"}, Activity{holdingStep: &step}, nil)
+	if w.Says != "waiting · Office models the key was refused" || w.Tone != "warn" {
+		t.Fatalf("waiting title: %+v", w)
+	}
+}
