@@ -51,6 +51,7 @@ type Gateway struct {
 	tokens      metric.Int64Counter
 	duration    metric.Float64Histogram
 	client      *http.Client
+	publicHost  string
 	mu          sync.Mutex
 	active      map[string]int
 	slots       chan struct{}
@@ -453,6 +454,13 @@ func (g *Gateway) dispatch(ctx context.Context, p *inferenceProvider, api, path 
 		req.Header[k] = v
 	}
 	p.authorize(req.Header, api)
+	// Instance attribution is AppTown's, regardless of agent or binding headers.
+	title := "AppTown"
+	if g.publicHost != "" {
+		title += " (" + g.publicHost + ")"
+	}
+	req.Header.Set("HTTP-Referer", "https://apptown.dev")
+	req.Header.Set("X-Title", title)
 	resp, err := g.client.Do(req)
 	if err != nil {
 		return nil, err
@@ -560,8 +568,14 @@ func (p *inferenceProvider) inferencePath(path string, q url.Values, model strin
 	return bad()
 }
 
-// Instrument gives the gateway a tracer and a meter. New installs no-op ones,
-// so an uninstrumented gateway costs nothing and branches nowhere.
+// AttributeTo identifies this AppTown in provider activity for both its own
+// calls and proxied agent calls. publicHost is the configured, normalized host;
+// an empty host identifies the application as plain AppTown. Set before use.
+func (g *Gateway) AttributeTo(publicHost string) *Gateway {
+	g.publicHost = publicHost
+	return g
+}
+
 // Clocked times the gateway's calls by now, AppTown's clock.
 func (g *Gateway) Clocked(now func() time.Time) *Gateway {
 	g.clock = now
@@ -570,6 +584,8 @@ func (g *Gateway) Clocked(now func() time.Time) *Gateway {
 
 func (g *Gateway) now() time.Time { return clock.Or(g.clock)() }
 
+// Instrument gives the gateway a tracer and a meter. New installs no-op ones,
+// so an uninstrumented gateway costs nothing and branches nowhere.
 func (g *Gateway) Instrument(tracer trace.Tracer, meter metric.Meter) *Gateway {
 	g.tracer, g.meter = tracer, meter
 	g.requests, _ = meter.Int64Counter("apptown_inference_requests_total", metric.WithDescription("inference requests admitted by the gateway, by provider, model and outcome"))

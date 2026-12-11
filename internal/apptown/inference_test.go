@@ -16,10 +16,14 @@ import (
 	"testing"
 
 	"github.com/flokkit/apptown/internal/apptown/agentenv"
+	"github.com/flokkit/apptown/internal/apptown/conversation"
 	"github.com/flokkit/apptown/internal/apptown/inference"
 	"github.com/flokkit/apptown/internal/apptown/integration"
+	"github.com/flokkit/apptown/internal/apptown/modelcall"
 	"github.com/flokkit/apptown/internal/apptown/secret"
+	"github.com/flokkit/apptown/internal/console/consoletest"
 	"github.com/flokkit/apptown/internal/execution"
+	"github.com/flokkit/apptown/internal/ids"
 
 	"github.com/flokkit/apptown/internal/apptown/httpapi"
 )
@@ -225,5 +229,73 @@ func TestOpenAIConnectionDiscoversModelsAndRendersPiConfiguration(t *testing.T) 
 	}
 	if len(cfg.Providers["openai"].Models) != 0 || probes != before {
 		t.Fatalf("empty enabled list rendered models or probed upstream: %s, probes %d", raw, probes-before)
+	}
+}
+
+// Both entry points identify the configured AppTown to a provider, regardless
+// of the call's purpose, the agent's title or the binding's upstream headers.
+func TestModelCallsAttributeThePublicHostToTheProvider(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ host, title string }{
+		{"town.example", "AppTown (town.example)"},
+		{"https://other.example:8443/", "AppTown (other.example:8443)"},
+		{"", "AppTown"},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			t.Parallel()
+			a := testApp(t, Config{PublicHost: tc.host, ConsoleAgent: consoletest.NewAgent(),
+				InferenceURL: "http://worker:7779", InferenceNetworks: []string{"192.0.2.0/24"}})
+			ctx := context.Background()
+			headers := make(chan http.Header, 4)
+			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet { // model discovery is not an inference call
+					http.NotFound(w, r)
+					return
+				}
+				headers <- r.Header.Clone()
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"}}],"output":[{"content":[{"type":"output_text","text":"ok"}]}],"usage":{"prompt_tokens":1,"completion_tokens":1,"cost":0}}`)
+			}))
+			t.Cleanup(provider.Close)
+			m := consoleMetaFor(a.Console.NewSessionID(), ids.Nil, ids.Nil)
+			m.Actor, m.Token = "alice", "attribution-session"
+			testAccounts(t, a.DB, "alice")
+			m.Labels[conversation.OpenerLabel] = testPrincipalOf(t, a.DB, "alice").String()
+			token := a.Console.Restore(m).Token
+			for _, api := range []string{"openai-completions", "openai-responses"} {
+				cfg := mustJSON(map[string]any{"baseUrl": provider.URL, "api": api, "models": []string{"model"},
+					"providerDef": map[string]any{"headers": map[string]string{"HTTP-Referer": "https://binding.example", "X-Title": "binding"}}})
+				if _, err := a.Integrations.Bindings.Save(ctx, "paid", "model", "pi", cfg, "fixture"); err != nil {
+					t.Fatal(err)
+				}
+				if text, _, err := a.inference.Ask(ctx, modelcall.Call{Model: "paid/model", Purpose: "narrative", User: "hi"}); err != nil || text != "ok" {
+					t.Fatalf("AppTown call: %q %v", text, err)
+				}
+				path := "chat/completions"
+				if api == "openai-responses" {
+					path = "responses"
+				}
+				r := httptest.NewRequest("POST", "/providers/paid/"+path, strings.NewReader(`{"model":"model"}`))
+				r.RemoteAddr = "192.0.2.1:1000"
+				r.Header.Set("Authorization", "Bearer "+token)
+				r.Header.Set("X-Title", "pi")
+				r.Header.Set("HTTP-Referer", "https://pi.example")
+				w := httptest.NewRecorder()
+				a.inference.ServeHTTP(w, r)
+				if w.Code != http.StatusOK {
+					t.Fatalf("agent call: %d %s", w.Code, w.Body.String())
+				}
+				for _, entry := range []string{"AppTown", "agent"} {
+					select {
+					case h := <-headers:
+						if h.Get("HTTP-Referer") != "https://apptown.dev" || h.Get("X-Title") != tc.title || len(h.Values("X-Title")) != 1 {
+							t.Errorf("%s %s attribution: referer %q title %q", api, entry, h.Get("HTTP-Referer"), h.Values("X-Title"))
+						}
+					default:
+						t.Fatalf("%s %s never reached the provider", api, entry)
+					}
+				}
+			}
+		})
 	}
 }
