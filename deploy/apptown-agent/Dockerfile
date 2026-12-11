@@ -65,12 +65,12 @@ RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 
 # routing comes from AppTown-generated /etc/mise/config.toml at run time.
 # MISE_MIRROR is overridable to pull mise itself through a local proxy.
 # renovate: datasource=github-releases depName=jdx/mise versioning=semver
-ARG MISE_VERSION=v2026.12.4
+ARG MISE_VERSION=v2026.12.5
 ARG MISE_MIRROR=https://github.com
-# renovate: checksum=jdx/mise version=v2026.12.4
-ARG MISE_SHA256_AMD64=afd33f0ecd6682a1760541af388d3b3edb005b7b225193af87221cba0bc45128
-# renovate: checksum=jdx/mise version=v2026.12.4
-ARG MISE_SHA256_ARM64=ddf0f92897d024ee839a6c06358df6a7a2563cf04f33f7fd4d27618dfa525a46
+# renovate: checksum=jdx/mise version=v2026.12.5
+ARG MISE_SHA256_AMD64=144e9d71401f86e975375a1b466e8ee419f2e0c3f7a5d5d217e436545e1cc624
+# renovate: checksum=jdx/mise version=v2026.12.5
+ARG MISE_SHA256_ARM64=6a229559d0f862ab0d336bea6878fe969b4833c3ee334506fb1c9b20c65365c6
 RUN --mount=type=secret,id=apptown-trust eval "$(cat /run/secrets/apptown-trust 2>/dev/null)"; arch=$(dpkg --print-architecture) && case "$arch" in amd64) m=x64;; arm64) m=arm64;; *) echo "unsupported arch $arch" && exit 1;; esac \
     && curl -fsSL "${MISE_MIRROR}/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-${m}" -o /usr/local/bin/mise \
     && sha "$MISE_SHA256_AMD64" "$MISE_SHA256_ARM64" /usr/local/bin/mise \
