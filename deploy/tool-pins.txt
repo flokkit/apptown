@@ -58,6 +58,6 @@ gitleaks        v8.30.1       image zricethezav/gitleaks
 syft            v1.57.2       image anchore/syft
 trivy           0.77.0        image aquasec/trivy
 semgrep         1.188.0       image semgrep/semgrep
-hadolint        v2.15.1       image hadolint/hadolint
+hadolint        v2.16.1       image hadolint/hadolint
 godot           4.4.1         image barichello/godot-ci
 ruby            3.4.13        image ruby
