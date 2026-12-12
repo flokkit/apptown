@@ -152,7 +152,7 @@ scanners:
   # convention AppTown holds anyone to; base-image tags are.
   - name: hadolint
     description: "Checks the Dockerfile with hadolint: pinned base tag, COPY not ADD, absolute WORKDIR, JSON CMD, no package cache left behind (build/container-image)"
-    image: hadolint/hadolint:v2.15.1-alpine
+    image: hadolint/hadolint:v2.16.1-alpine
     # A Dockerfile hadolint cannot parse (heredoc COPY <<EOF, waypoint) is
     # not a finding against the project: exit 2 → an error verdict, "AppTown
     # could not judge", never a fail the agent is told to fix. No Dockerfile
